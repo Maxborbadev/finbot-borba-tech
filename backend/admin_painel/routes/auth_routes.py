@@ -21,8 +21,8 @@ def get_db():
 @auth_bp.route("/", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
-        email = request.form["email"]
-        senha = request.form["senha"]
+        email = request.form.get("email", "").strip().lower()
+        senha = request.form.get("senha", "")
 
         db = get_db()
 
@@ -54,7 +54,7 @@ def login():
         # ==========================================
         # LOGIN CORRETO
         # ==========================================
-        if user and check_password_hash(user["senha"], senha):
+        if user and user["senha"] and check_password_hash(user["senha"], senha):
 
             session.clear()
 
@@ -112,10 +112,9 @@ import secrets
 
 
 @auth_bp.route("/enviar-recuperacao", methods=["POST"])
-@csrf.exempt
 def enviar_recuperacao():
 
-    email = request.form.get("email")
+    email = request.form.get("email", "").strip().lower()
 
     db = get_db()
 
@@ -141,8 +140,6 @@ def enviar_recuperacao():
         db.commit()
 
         link = f"{Config.BASE_URL}/resetar-senha/{token}"
-
-        print("LINK RECUPERAÇÃO:", link)
 
         enviar_email_recuperacao(email, link)
 
@@ -194,7 +191,6 @@ def resetar_senha(token):
 # SALVAR NOVA SENHA
 # ======================================================
 @auth_bp.route("/salvar-nova-senha", methods=["POST"])
-@csrf.exempt
 def salvar_nova_senha():
 
     token = request.form.get("token")
@@ -215,6 +211,7 @@ def salvar_nova_senha():
         )
 
     db = get_db()
+    db.execute("BEGIN IMMEDIATE")
 
     registro = db.execute(
         """
@@ -256,9 +253,9 @@ def salvar_nova_senha():
         """
         UPDATE recuperacao_senha
         SET usado = 1
-        WHERE token = ?
+        WHERE email = ?
         """,
-        (token,),
+        (email,),
     )
 
     db.commit()

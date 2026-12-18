@@ -1,297 +1,96 @@
-# 🤖 FinBot — Agente Financeiro Inteligente
+# FinBot · Borba Tech
 
-O **FinBot** é um agente financeiro que permite gerenciar suas finanças de forma prática diretamente pelo **WhatsApp**, com suporte a **gastos, rendas, cartões, contas fixas, relatórios e painel web administrativo**.
+Assistente financeiro com bot de WhatsApp, API Flask e painel web responsivo. O banco de dados é SQLite. O projeto também inclui integração PIX com Mercado Pago e tarefas agendadas.
 
-![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![Node.js](https://img.shields.io/badge/Node.js-LTS-339933?style=for-the-badge&logo=node.js&logoColor=white)
-![Flask](https://img.shields.io/badge/Flask-Framework-000000?style=for-the-badge&logo=flask&logoColor=white)
-![SQLite](https://img.shields.io/badge/SQLite-Database-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
+## Testar o painel no Windows
 
----
+O modo de demonstração cria um banco separado com dados fictícios. Não exige WhatsApp, Mercado Pago ou configuração de e-mail.
 
-## 🚀 Visão Geral
+Instale Python 3.11 ou superior e abra o PowerShell na pasta do projeto. Na primeira vez, execute
 
-O FinBot foi desenvolvido para centralizar o controle financeiro em um único lugar, utilizando uma interface simples: **mensagens no WhatsApp**.
-
-A aplicação combina:
-
-- 📲 Entrada de dados via WhatsApp  
-- 🧠 Processamento com Python  
-- 📊 Visualização em painel web  
-- 💳 Integração com pagamentos (PIX)  
-
-
----
-
-
-## 📸 Demonstração
-
-### 🔐 Tela de Login
-![Login](docs/images/login.jpg)
-
-### 📊 Dashboard Principal
-![Dashboard](docs/images/inicio.jpg)
-
-### 📈 Análises e Gráficos
-![Gráficos](docs/images/inicio2.jpg)
-
-### 📋 Resumo Financeiro
-![Resumo](docs/images/resumo.jpg)
-
----
-
-## 🚀 Status do Projeto
-
-O **FinBot** está atualmente em **produção ativa**, sendo utilizado em ambiente real para controle financeiro.
-
-📅 Previsão de operação: até **04 de junho de 2026**
-
-> ⚠️ Projeto em evolução contínua, podendo receber melhorias, ajustes e novas funcionalidades.
-
----
-
-## 🎯 Objetivo do Projeto
-
-- Automatizar o controle financeiro pessoal  
-- Simplificar o registro de gastos e rendas  
-- Centralizar informações financeiras  
-- Servir como base para evolução futura  
-
----
-
-## 👤 Público-Alvo
-
-- Usuários que desejam controlar suas finanças de forma simples  
-- Uso pessoal ou projetos experimentais  
-
----
-
-## ⚙️ Funcionalidades
-
-### 💸 Financeiro
-- Registro de gastos e rendas via WhatsApp  
-- Ajuste manual de saldo e salário  
-- Controle de cofrinho (reserva financeira)  
-
-### 💳 Cartão de Crédito
-- Registro de compras à vista e parceladas  
-- Cadastro e seleção de cartões  
-- Geração de fatura em PDF  
-
-### 📆 Contas Fixas
-- Cadastro com periodicidade (mensal, semanal, anual)  
-- Listagem e remoção de contas  
-
-### 📊 Relatórios
-- Diário, semanal e mensal  
-- Relatório avançado  
-
-### 🔐 Conta do Usuário
-- Recuperação de senha via email  
-- Consulta de plano (Free/Premium)  
-
-### 💎 Monetização
-- Upgrade para plano Premium com pagamento via PIX  
-
-### 🖥️ Painel Web
-- Acesso ao painel financeiro online  
-- Visualização de dados e gráficos  
-
----
-
-## 💬 Comandos do Bot
-
-### 📘 Gerais
-- `/menu` → Menu principal  
-- `/comandos` → Lista de comandos  
-- `/ajuda` → Instruções  
-
----
-
-### 💸 Financeiro
-- `gastei VALOR DESCRIÇÃO` → Registrar gasto  
-- `recebi VALOR DESCRIÇÃO` → Registrar renda  
-- `/saldo` → Ver saldo atual  
-
----
-
-### 💳 Cartão
-- `cartao VALOR DESCRIÇÃO` → Registrar gasto no cartão  
-- `/novocartao` → Cadastrar cartão  
-- `/cartoes` → Listar cartões  
-- `/fatura` → Gerar fatura PDF  
-
----
-
-### 📆 Contas Fixas
-- `/contafixa` → Criar conta fixa  
-- `/fixas` → Listar contas  
-- `/removerconta` → Remover conta  
-
----
-
-### 🐷 Cofrinho
-- `/cofrinho VALOR` → Guardar dinheiro  
-- `/attcofre VALOR` → Atualizar total  
-
----
-
-### 📊 Relatórios
-- `/dia` ou `/hoje` → Diário  
-- `/semanal` → Semanal  
-- `/mensal` → Mensal  
-- `/avancado` → Completo  
-
----
-
-### ⚙️ Ajustes
-- `/attsaldo` → Ajustar saldo  
-- `/attsalario` → Ajustar salário  
-
----
-
-### 🔐 Conta
-- `/recuperarsenha` → Recuperar senha  
-- `/plano` → Ver plano  
-
----
-
-### 💎 Premium
-- `/upgrade` → Ativar plano Premium  
-
----
-
-## 🧩 Arquitetura
-
-- **Node.js** → Integração com WhatsApp  
-- **Python** → Lógica de negócio  
-- **Flask** → Painel web  
-- **SQLite** → Banco de dados  
-
----
-
-## 📁 Estrutura do Projeto
-
-```
-finbot-borba-tech/
-├── backend/
-├── whatsapp_bot/
-├── docs/
-├── requirements.txt
-└── README.md
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
----
+Para abrir o painel, execute
 
-## 🔐 Variáveis de Ambiente
-
-Este projeto utiliza variáveis de ambiente para armazenar dados sensíveis.
-
-### 📄 Crie um arquivo `.env` na raiz do projeto com o seguinte conteúdo:
-
-```env
-ENV=development
-DEBUG=True
-
-BASE_URL=http://localhost:5001
-
-SECRET_KEY=sua_chave_secreta_aqui
-
-#Email e senha de login do painel administrativo 
-
-EMAIL_USER=seu_email@gmail.com
-EMAIL_PASSWORD=sua_senha_de_app
-
-# DATABASE 
-DB_PASSWORD=sua_senha
-
-# MERCADO PAGO
-MP_ACCESS_TOKEN=seu_token_aqui
-```
----
-
-## ▶️ Como Executar
-
-### 1. Clonar
-
-```
-git clone https://github.com/Maxborbadev/finbot-borba-tech
-cd finbot-borba-tech
+```powershell
+.\.venv\Scripts\python.exe scripts\dev_painel.py
 ```
 
----
+Acesse [http://127.0.0.1:5001](http://127.0.0.1:5001) e entre com uma das contas iniciais
 
-### 2. Ambiente virtual
+| Área | Email | Senha |
+| --- | --- | --- |
+| Administração | `admin@finbot.com` | `FinBotLocal2026!` |
+| Usuário | `demo@finbot.local` | `FinBotDemo2026!` |
 
-```
-python -m venv venv
-```
+Use `Ctrl+C` para encerrar. Os dados da demonstração ficam em `.local/finbot-demo.db` e persistem entre execuções. Para recomeçar, encerre o servidor e remova esse banco local. As senhas acima são apenas para demonstração local.
 
-Ativação:
+## Executar a integração completa
 
-```
-venv\Scripts\activate
-```
+Para usar a API, o agendador e o WhatsApp, instale também Node.js e npm. Na raiz do projeto
 
----
-
-### 3. Instalar dependências
-
-```
-pip install -r requirements.txt
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+npm ci --prefix whatsapp_bot
 ```
 
----
+Edite `.env` e substitua os valores de `SECRET_KEY`, `ADMIN_PASSWORD` e `FINBOT_BOT_TOKEN` por valores fortes. Configure as demais integrações conforme necessário. Se `.env` já existir, preserve-o e revise suas configurações.
 
-### 4. Rodar backend
-
-```
-cd backend
-python app.py
+```powershell
+.\start_finbot.ps1
 ```
 
----
+O painel usa a porta 5001 e a API Python usa a porta 5000. Na primeira conexão, escaneie o QR Code do WhatsApp. `Ctrl+C` encerra os processos iniciados pelo script.
 
-### 5. Rodar bot
+Para iniciar a API e o agendador sem conectar o WhatsApp, use `.\run_backend.ps1`. O agendador pode executar avisos ao iniciar. Esses scripts usam a configuração de `.env` e o banco padrão do backend, salvo quando `FINBOT_DB_PATH` está definido. Para testar somente a interface com dados isolados, use `scripts\dev_painel.py`.
 
+## Configuração
+
+| Variável | Uso |
+| --- | --- |
+| `ENV` | Ambiente, como `development` ou `production` |
+| `SECRET_KEY` | Assinatura das sessões do painel |
+| `ADMIN_PASSWORD` | Senha do administrador inicial, criada apenas se ainda não existir administrador |
+| `BASE_URL` | URL do painel para links de recuperação |
+| `FINBOT_DB_PATH` | Caminho opcional do arquivo SQLite |
+| `FINBOT_BACKEND_URL` | URL da API Python usada pelo bot |
+| `BOT_URL` | URL da API interna do bot |
+| `FINBOT_BOT_TOKEN` | Token compartilhado pelas APIs internas |
+| `EMAIL_USER`, `EMAIL_PASSWORD` | Credenciais para recuperação de senha por e-mail |
+| `MP_ACCESS_TOKEN`, `MP_WEBHOOK_URL` | Configuração do Mercado Pago e do webhook |
+
+Em produção, configure HTTPS, credenciais próprias e backups do SQLite. Restrinja as APIs internas à rede local. A integração com WhatsApp usa Baileys e pode sofrer interrupções.
+
+## Testes automatizados
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+node --check backend/admin_painel/static/app.js
+node --check whatsapp_bot/baileys_bot.js
 ```
-cd whatsapp_bot
-npm install
-node baileys_bot.js
-```
 
----
+Os testes de regressão usam um SQLite temporário e simulam a consulta de pagamentos. Os comandos `node --check` requerem Node.js.
 
-## 🖥️ Painel Web
+## Estrutura
 
-```
-http://localhost:5000/admin
-```
+- `backend/app.py` recebe mensagens do bot pela API.
+- `backend/admin_painel/` contém o painel Flask, templates e arquivos CSS e JavaScript compartilhados.
+- `backend/services/` reúne regras financeiras e integrações.
+- `backend/models/` e `backend/db/` acessam e inicializam o SQLite.
+- `backend/scheduler.py` executa tarefas agendadas.
+- `whatsapp_bot/` contém o bot via Baileys.
+- `scripts/dev_painel.py` inicia a demonstração local isolada.
+- `tests/` contém os testes.
 
----
+## Comandos do bot
 
-## ⚠️ Limitações
+`/menu`, `/saldo`, `/plano`, `/upgrade`, `/novocartao`, `/cartoes`, `/fatura`, `/contafixa`, `/fixas`, `/cofrinho VALOR`, `/dia`, `/semanal` e `/mensal`.
 
-- Não utiliza API oficial do WhatsApp  
-- 
-- Dependência de QR Code para login  ( apenas na primeira vez que for conectar )
+Exemplos de lançamentos
 
----
-
-## 🚀 Diferenciais
-
-- Interface via WhatsApp  
-- Sistema financeiro completo  
-- Integração com pagamento via PIX  
-- Arquitetura modular e escalável  
-
----
-
-## 👨‍💻 Desenvolvedor
-
-**Max Borba**  
-Borba Tech  
-
----
-
-### ⭐ Se este projeto te ajudou, deixe uma estrela no repositório
+- `gastei 35 mercado`
+- `recebi 500 freelance`
+- `cartao 120 mercado`

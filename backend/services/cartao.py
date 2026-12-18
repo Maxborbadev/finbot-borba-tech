@@ -1,6 +1,7 @@
 from db.database import get_connection
 from datetime import date, datetime
 import uuid
+from decimal import Decimal, ROUND_HALF_UP
 from services.categoria_auto import detectar_categoria
 from utils.datetime_utils import agora_brasil
 from utils.fatura import calcular_competencia_fatura, adicionar_meses
@@ -10,6 +11,8 @@ from utils.fatura import calcular_competencia_fatura, adicionar_meses
 def registrar_gasto_cartao(
     usuario_uuid, valor, descricao, parcelas=1, parcelas_pagas=0
 ):
+    if valor is None or valor <= 0 or not 1 <= parcelas <= 120 or not 0 <= parcelas_pagas <= parcelas:
+        raise ValueError("Compra ou parcelas inválidas")
     conn = get_connection()
     cursor = conn.cursor()
 
@@ -37,7 +40,12 @@ def registrar_gasto_cartao(
 
     hoje = date.today()
 
-    valor_parcela = round(valor / max(parcelas, 1), 2)
+    centavos = int((Decimal(str(valor)) * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    if centavos < parcelas:
+        conn.close()
+        raise ValueError("O valor deve permitir ao menos um centavo por parcela")
+    base, resto = divmod(centavos, parcelas)
+    valor_parcela = base / 100
     categoria = detectar_categoria(descricao)
     parcelado = 1 if parcelas > 1 else 0
 
@@ -57,6 +65,7 @@ def registrar_gasto_cartao(
     for i in range(parcelas):
 
         parcela_numero = i + 1
+        valor_parcela = (base + (1 if i < resto else 0)) / 100
 
         mes_fatura, ano_fatura = adicionar_meses(mes_base, ano_base, i)
 
@@ -86,7 +95,7 @@ def registrar_gasto_cartao(
                 valor,
                 descricao,
                 categoria,
-                hoje,
+                hoje.isoformat(),
                 mes_fatura,
                 ano_fatura,
                 parcelado,
@@ -374,5 +383,5 @@ def atualizar_parcelas(gasto, cursor, dia_vencimento):
             ultima_atualizacao = ?
         WHERE id = ?
         """,
-        (novas_pag, quitado, hoje, gasto["id"]),
+        (novas_pag, quitado, hoje.isoformat(), gasto["id"]),
     )

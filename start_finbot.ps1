@@ -1,105 +1,44 @@
-Clear-Host
+param([switch]$SemWhatsApp)
 
-# -------------------------------------------------
-# AMBIENTE
-# -------------------------------------------------
-$env:ENV="development"
-Write-Host "Ambiente: $env:ENV"
-Write-Host ""
+$ErrorActionPreference = "Stop"
+$base = $PSScriptRoot
+$backend = Join-Path $base "backend"
+$bot = Join-Path $base "whatsapp_bot"
+$python = @(
+    (Join-Path $base ".venv\Scripts\python.exe"),
+    (Join-Path $base "venv\Scripts\python.exe")
+) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 
-Write-Host "======================================"
-Write-Host "        INICIANDO FINBOT"
-Write-Host "======================================"
-Write-Host ""
-
-# -------------------------------------------------
-# BASE DO PROJETO
-# -------------------------------------------------
-$base = Split-Path -Parent $MyInvocation.MyCommand.Path
-$python = "$base\venv\Scripts\python.exe"
-
-if (!(Test-Path $python)) {
-    Write-Host "ERRO: Python do venv nao encontrado:" -ForegroundColor Red
-    Write-Host $python -ForegroundColor Yellow
-    Pause
-    exit
+if (-not $python) { throw "Crie o ambiente virtual e instale requirements.txt primeiro." }
+if (-not $SemWhatsApp) {
+    $node = (Get-Command node -ErrorAction Stop).Source
+    if (-not (Test-Path -LiteralPath (Join-Path $bot "node_modules"))) {
+        throw "Instale as dependências com npm ci --prefix whatsapp_bot."
+    }
 }
 
-Write-Host "Python encontrado em:"
-Write-Host $python
-Write-Host ""
-
-# -------------------------------------------------
-# CAMINHOS
-# -------------------------------------------------
-$backendPath = Join-Path $base "backend"
-$adminPath   = Join-Path $backendPath "admin_painel"
-$botPath     = Join-Path $base "whatsapp_bot"
-
-if (!(Test-Path $backendPath)) {
-    Write-Host "ERRO: pasta backend nao encontrada" -ForegroundColor Red
-    Pause
-    exit
+$env:ENV = "development"
+$processos = @()
+try {
+    $processos += Start-Process -FilePath $python -ArgumentList "app.py" -WorkingDirectory $backend -NoNewWindow -PassThru
+    $processos += Start-Process -FilePath $python -ArgumentList "-m admin_painel.app" -WorkingDirectory $backend -NoNewWindow -PassThru
+    $processos += Start-Process -FilePath $python -ArgumentList "scheduler.py" -WorkingDirectory $backend -NoNewWindow -PassThru
+    if (-not $SemWhatsApp) {
+        $processos += Start-Process -FilePath $node -ArgumentList "baileys_bot.js" -WorkingDirectory $bot -NoNewWindow -PassThru
+    }
+    Write-Host "API http://127.0.0.1:5000 | Painel http://127.0.0.1:5001"
+    Write-Host "Pressione Ctrl+C para encerrar os processos iniciados."
+    while ($true) {
+        foreach ($processo in $processos) {
+            $processo.Refresh()
+            if ($processo.HasExited) { throw "Um serviço encerrou com código $($processo.ExitCode). Consulte a saída acima." }
+        }
+        Start-Sleep -Seconds 2
+    }
 }
-
-if (!(Test-Path $adminPath)) {
-    Write-Host "ERRO: pasta admin_painel nao encontrada" -ForegroundColor Red
-    Pause
-    exit
-}
-
- #=================================================
- # 1️⃣ WHATSAPP BOT (NODE)
- #=================================================
-Write-Host "[1/4] Iniciando WhatsApp Bot (Node)..."
-Start-Process "cmd.exe" `
-    -ArgumentList "/c npm start" `
-    -WorkingDirectory $botPath `
-    -NoNewWindow
-
-Start-Sleep -Seconds 6
-
-# =================================================
-# 2️⃣ BOT PYTHON PRINCIPAL
-# =================================================
-Write-Host "[2/4] Iniciando Bot Python..."
-Start-Process $python `
-    -ArgumentList "app.py" `
-    -WorkingDirectory $backendPath `
-    -NoNewWindow
-
-Start-Sleep -Seconds 4
-
-# =================================================
-# 3️⃣ PAINEL ADMIN (MÓDULO PYTHON)
-# =================================================
-Write-Host "[3/4] Iniciando Painel Administrativo..."
-Start-Process $python `
-    -ArgumentList "-m admin_painel.app" `
-    -WorkingDirectory $backendPath `
-    -NoNewWindow
-
-Start-Sleep -Seconds 4
-
-# =================================================
-# 4️⃣ SCHEDULER
-# =================================================
-Write-Host "[4/4] Iniciando Scheduler..."
-Start-Process $python `
-    -ArgumentList "scheduler.py" `
-    -WorkingDirectory $backendPath `
-    -NoNewWindow
-
-Write-Host ""
-Write-Host "======================================"
-Write-Host "   FINBOT INICIADO COM SUCESSO"
-Write-Host "======================================"
-Write-Host ""
-Write-Host "Painel Admin: http://127.0.0.1:5001"
-Write-Host ""
-Write-Host "Para encerrar tudo, pressione CTRL + C"
-Write-Host ""
-
-while ($true) {
-    Start-Sleep -Seconds 5
+finally {
+    foreach ($processo in $processos) {
+        if (-not $processo.HasExited) { Stop-Process -Id $processo.Id -ErrorAction SilentlyContinue }
+        $processo.Dispose()
+    }
 }

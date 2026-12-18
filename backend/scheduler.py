@@ -13,6 +13,16 @@ from services.relatorio_service import (
 )
 import schedule
 import time
+from calendar import monthrange
+
+
+def proximo_vencimento(hoje, dia):
+    ano, mes = hoje.year, hoje.month
+    vencimento = date(ano, mes, min(dia, monthrange(ano, mes)[1]))
+    if vencimento < hoje:
+        ano, mes = (ano + 1, 1) if mes == 12 else (ano, mes + 1)
+        vencimento = date(ano, mes, min(dia, monthrange(ano, mes)[1]))
+    return vencimento
 
 
 # ===============================
@@ -28,9 +38,9 @@ def verificar_planos_expirados():
         conn.execute(
             """
             UPDATE usuarios
-            SET plano = 'free',
-                plano_expira_em = NULL
-            WHERE plano = 'PREMIUM'
+            SET plano = 'FREE',
+                plano_expira_em = NULL, origem_premium = NULL
+            WHERE plano IN ('BASIC', 'PREMIUM')
               AND plano_expira_em IS NOT NULL
               AND plano_expira_em < ?
             """,
@@ -52,6 +62,7 @@ def verificar_planos_expirados():
 # LIMPAR TOKENS EXPIRADOS
 # ===============================
 def limpar_tokens_expirados():
+    conn = None
     try:
         conn = get_connection()
 
@@ -77,6 +88,7 @@ def limpar_tokens_expirados():
 # ATIVAR PREMIUM
 # ===============================
 def ativar_premium(usuario_id):
+    conn = None
     try:
         conn = get_connection()
 
@@ -107,6 +119,7 @@ def ativar_premium(usuario_id):
 # VERIFICAR VENCIMENTO DE CONTAS
 # ===============================
 def verificar_contas_vencendo():
+    conn = None
     try:
         conn = get_connection()
 
@@ -134,15 +147,7 @@ def verificar_contas_vencendo():
         for conta in contas:
             dia_venc = conta["dia_vencimento"]
 
-            vencimento_data = date(hoje_data.year, hoje_data.month, dia_venc)
-
-            if vencimento_data < hoje_data:
-                if hoje_data.month == 12:
-                    vencimento_data = date(hoje_data.year + 1, 1, dia_venc)
-                else:
-                    vencimento_data = date(
-                        hoje_data.year, hoje_data.month + 1, dia_venc
-                    )
+            vencimento_data = proximo_vencimento(hoje_data, dia_venc)
 
             dias_para_vencer = (vencimento_data - hoje_data).days
 
@@ -165,6 +170,7 @@ def verificar_contas_vencendo():
 # VERIFICAR VENCIMENTO DE CARTÕES
 # ===============================
 def verificar_cartoes_vencendo():
+    conn = None
     try:
         conn = get_connection()
 
@@ -173,6 +179,7 @@ def verificar_cartoes_vencendo():
         cartoes = conn.execute(
             """
             SELECT 
+                cartoes.id,
                 cartoes.usuario_uuid,
                 cartoes.nome,
                 cartoes.dia_vencimento,
@@ -196,29 +203,21 @@ def verificar_cartoes_vencendo():
             usuario_uuid = cartao["usuario_uuid"]
             valor_fatura = total_cartao_fatura_atual(usuario_uuid)
 
-            vencimento_data = date(hoje_data.year, hoje_data.month, dia_venc)
-
-            if vencimento_data < hoje_data:
-                if hoje_data.month == 12:
-                    vencimento_data = date(hoje_data.year + 1, 1, dia_venc)
-                else:
-                    vencimento_data = date(
-                        hoje_data.year, hoje_data.month + 1, dia_venc
-                    )
+            vencimento_data = proximo_vencimento(hoje_data, dia_venc)
 
             dias_para_vencer = (vencimento_data - hoje_data).days
 
             categorias = cursor.execute(
                 """
-                SELECT categoria, SUM(valor) as total
+                SELECT categoria, SUM(valor_parcela) as total
                 FROM gastos_cartao
-                WHERE usuario_uuid = ?
-                AND strftime('%Y-%m', data) = strftime('%Y-%m', 'now')
+                WHERE usuario_uuid = ? AND cartao_id = ?
+                AND mes_fatura = ? AND ano_fatura = ? AND quitado = 0
                 GROUP BY categoria
                 ORDER BY total DESC
                 LIMIT 5
                 """,
-                (usuario_uuid,),
+                (usuario_uuid, cartao["id"], hoje_data.month, hoje_data.year),
             ).fetchall()
 
             if dias_para_vencer in (4, 0) and hora_atual == 15:
@@ -244,6 +243,7 @@ def verificar_cartoes_vencendo():
 # ENVIAR RELATÓRIO DIÁRIO
 # ===============================
 def enviar_relatorio_diario():
+    conn = None
     try:
         conn = get_connection()
 
@@ -285,6 +285,7 @@ def enviar_relatorio_diario():
 # ENVIAR RELATÓRIO SEMANAL
 # ===============================
 def enviar_relatorio_semanal():
+    conn = None
     try:
         conn = get_connection()
 
@@ -325,23 +326,24 @@ def enviar_relatorio_semanal():
 # AGENDAMENTO
 # ===============================
 
-schedule.every(90).minutes.do(verificar_planos_expirados)
-schedule.every(120).minutes.do(limpar_tokens_expirados)
-schedule.every().day.at("15:30").do(verificar_contas_vencendo)
-schedule.every().day.at("15:25").do(verificar_cartoes_vencendo)
-schedule.every().sunday.at("20:00").do(enviar_relatorio_semanal)
-schedule.every().day.at("20:30").do(enviar_relatorio_diario)
-# roda ao iniciar
-verificar_planos_expirados()
-limpar_tokens_expirados()
-verificar_contas_vencendo()
-verificar_cartoes_vencendo()
+if __name__ == "__main__":
+    schedule.every(90).minutes.do(verificar_planos_expirados)
+    schedule.every(120).minutes.do(limpar_tokens_expirados)
+    schedule.every().day.at("15:30").do(verificar_contas_vencendo)
+    schedule.every().day.at("15:25").do(verificar_cartoes_vencendo)
+    schedule.every().sunday.at("20:00").do(enviar_relatorio_semanal)
+    schedule.every().day.at("20:30").do(enviar_relatorio_diario)
+    # roda ao iniciar
+    verificar_planos_expirados()
+    limpar_tokens_expirados()
+    verificar_contas_vencendo()
+    verificar_cartoes_vencendo()
 
-print("Scheduler FinBot iniciado...")
-print("Verificando planos premium automaticamente.")
-# ===============================
-# LOOP PRINCIPAL
-# ===============================
-while True:
-    schedule.run_pending()
-    time.sleep(1)
+    print("Scheduler FinBot iniciado...")
+    print("Verificando planos premium automaticamente.")
+    # ===============================
+    # LOOP PRINCIPAL
+    # ===============================
+    while True:
+        schedule.run_pending()
+        time.sleep(1)

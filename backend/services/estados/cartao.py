@@ -112,6 +112,9 @@ def estado_cartao_vencimento(usuario_uuid, mensagem_original):
     parcelas_pagas = temp["cartao_temp_parcelas_pagas"] or 0
 
     cursor.execute(
+        "UPDATE cartoes SET ativo = 0 WHERE usuario_uuid = ?", (usuario_uuid,)
+    )
+    cursor.execute(
         """
         INSERT INTO cartoes (
             usuario_uuid,
@@ -148,14 +151,15 @@ def estado_cartao_vencimento(usuario_uuid, mensagem_original):
             usuario_uuid, valor, descricao, parcelas, parcelas_pagas
         )
 
-    return (
+    mensagem = (
         "💳 *Cartão cadastrado com sucesso!*\n\n"
         f"📌 Cartão: {nome_cartao}\n"
         f"📅 Fechamento: dia {dia_fechamento}\n"
         f"💳 Vencimento: dia {dia_vencimento}\n\n"
-        "💸 O gasto foi registrado automaticamente.\n"
-        "Digite /menu para continuar."
     )
+    if valor is not None:
+        mensagem += "💸 O gasto foi registrado automaticamente.\n"
+    return mensagem + "Digite /menu para continuar."
 
 
 
@@ -258,6 +262,12 @@ def estado_parcelas_pagas(usuario_uuid, mensagem_original, processar_mensagem, w
         return "Digite apenas o número de parcelas já pagas."
 
     conn = get_connection()
+    total = conn.execute(
+        "SELECT cartao_temp_parcelas FROM usuarios WHERE uuid = ?", (usuario_uuid,)
+    ).fetchone()
+    if not total or not 0 <= parcelas_pagas <= (total["cartao_temp_parcelas"] or 1):
+        conn.close()
+        return "Informe uma quantidade entre zero e o total de parcelas."
 
     conn.execute(
         """
@@ -343,7 +353,3 @@ def estado_salvar_compra(usuario_uuid):
         f"📂 Categoria: {categoria}\n"
         f"💰 R$ {dinheiro(valor)}"
         )
-    
-    
-
-    

@@ -2,18 +2,21 @@ import os
 import mercadopago
 import time
 import base64
+from functools import lru_cache
+from uuid import uuid4
+from services.planos import obter_preco_plano
 from db.database import get_connection
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 TEMP_DIR = os.path.join(BASE_DIR, "whatsapp_bot", "temp")
 
-ACCESS_TOKEN = os.getenv("MP_ACCESS_TOKEN")
-
-if not ACCESS_TOKEN:
-    raise Exception("MP_ACCESS_TOKEN não definido no .env")
-
-sdk = mercadopago.SDK(ACCESS_TOKEN)
+@lru_cache(maxsize=1)
+def obter_sdk():
+    token = os.getenv("MP_ACCESS_TOKEN")
+    if not token:
+        raise RuntimeError("MP_ACCESS_TOKEN não definido no ambiente")
+    return mercadopago.SDK(token)
 
 
 def salvar_qr(qr_base64, nome_arquivo):
@@ -74,16 +77,13 @@ def criar_pix(usuario_uuid, email, plano):
 
     limpar_qr_expirados()
 
-    expiration = (datetime.utcnow() + timedelta(minutes=30)).strftime(
+    expiration = (datetime.now(timezone.utc) + timedelta(minutes=30)).strftime(
         "%Y-%m-%dT%H:%M:%S.000Z"
     )
 
-    if plano == "BASIC":
-        valor = 6.99
-    elif plano == "PREMIUM":
-        valor = 15.00
-    else:
+    if plano not in ("BASIC", "PREMIUM"):
         return {"erro": "Plano inválido"}
+    valor = float(obter_preco_plano(plano))
 
     payment_data = {
         "transaction_amount": valor,
@@ -92,10 +92,13 @@ def criar_pix(usuario_uuid, email, plano):
         "external_reference": usuario_uuid,
         "date_of_expiration": expiration,
         "payer": {"email": email},
-        "notification_url": "https://finbotbyborbatech.com/webhook/mercadopago"
+        "notification_url": os.getenv("MP_WEBHOOK_URL") or (
+            os.getenv("BASE_URL", "http://127.0.0.1:5001").rstrip("/") + "/webhook/mercadopago"
+        )
     }
 
-    payment = sdk.payment().create(payment_data)
+    options = mercadopago.config.RequestOptions(custom_headers={"X-Idempotency-Key": str(uuid4())})
+    payment = obter_sdk().payment().create(payment_data, options)
 
     resposta = payment.get("response")
 
@@ -114,16 +117,16 @@ def criar_pix(usuario_uuid, email, plano):
 
     db.execute(
         """
-        INSERT INTO pagamentos (usuario_uuid, payment_id, status, criado_em)
-        VALUES (?, ?, 'pendente', datetime('now'))
+        INSERT INTO pagamentos (usuario_uuid, payment_id, status, criado_em, plano, valor)
+        VALUES (?, ?, 'pendente', datetime('now'), ?, ?)
         """,
-        (usuario_uuid, payment_id),
+        (usuario_uuid, payment_id, plano, valor),
     )
 
     db.commit()
     db.close()
 
-    return {"pix": pix, "qr_base64": qr_base64, "payment_id": payment_id}
+    return {"pix": pix, "qr_base64": qr_base64, "payment_id": payment_id, "valor": valor}
 
 
 def limpar_qr_expirados():
@@ -155,53 +158,36 @@ def limpar_qr_expirados():
 
 def verificar_pagamento(payment_id):
 
-    payment = sdk.payment().get(payment_id)
-
+    payment = obter_sdk().payment().get(payment_id)
+    if payment.get("status") != 200 or not isinstance(payment.get("response"), dict):
+        raise RuntimeError("Não foi possível consultar o pagamento")
     return payment["response"]
 
 
 def limpar_pagamentos_pendentes(usuario_uuid):
-
     db = get_connection()
+    try:
+        pagamentos = db.execute(
+            "SELECT payment_id FROM pagamentos WHERE usuario_uuid = ? AND status = 'pendente'",
+            (usuario_uuid,),
+        ).fetchall()
+    finally:
+        db.close()
 
-    pagamentos = db.execute(
-        """
-        SELECT payment_id FROM pagamentos
-        WHERE usuario_uuid = ? AND status = 'pendente'
-        """,
-        (usuario_uuid,),
-    ).fetchall()
-
-    for p in pagamentos:
-
-        payment_id = p["payment_id"]
-
-        try:
-            status_mp = verificar_pagamento(payment_id)["status"]
-
-            # 🔥 Mapeamento correto
-            if status_mp == "approved":
-                novo_status = "pago"
-            elif status_mp == "pending":
-                novo_status = "pendente"
-            elif status_mp == "expired":
-                novo_status = "expirado"
-            else:
-                novo_status = "cancelado"
-
-            # Atualiza só se mudou
-            if novo_status != "pendente":
+    for pagamento in pagamentos:
+        payment_id = pagamento["payment_id"]
+        status = verificar_pagamento(payment_id).get("status")
+        if status == "approved":
+            # A ativação e a marcação do pagamento ocorrem na mesma transação.
+            from services.pagamentos_service import processar_pagamento
+            processar_pagamento(payment_id)
+        elif status in ("cancelled", "rejected", "refunded", "charged_back", "expired"):
+            db = get_connection()
+            try:
                 db.execute(
-                    """
-                    UPDATE pagamentos
-                    SET status = ?
-                    WHERE payment_id = ?
-                    """,
-                    (novo_status, payment_id),
+                    "UPDATE pagamentos SET status = ? WHERE payment_id = ? AND status = 'pendente'",
+                    ("expirado" if status == "expired" else "cancelado", payment_id),
                 )
-
-        except Exception as e:
-            print("Erro ao verificar pagamento:", e)
-
-    db.commit()
-    db.close()
+                db.commit()
+            finally:
+                db.close()

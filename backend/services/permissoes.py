@@ -1,83 +1,56 @@
-from db.database import get_connection
-from models.usuario import buscar_usuario_por_uuid
 from datetime import datetime
-from datetime import datetime
+
 from db.database import get_connection
 from models.usuario import buscar_usuario_por_uuid
 
 
 def obter_plano_dados(usuario_uuid):
     usuario = buscar_usuario_por_uuid(usuario_uuid)
-
-    plano_nome = usuario["plano"].upper()
-    expira = usuario["plano_expira_em"]
-
-    # 🔥 VERIFICA EXPIRAÇÃO
-    if expira:
-        data_expira = datetime.fromisoformat(expira)
-
-        if datetime.now() > data_expira:
-            plano_nome = "FREE"
-
+    if not usuario:
+        return None
+    plano = (usuario["plano"] or "FREE").upper()
+    if usuario["plano_expira_em"] and datetime.now() > datetime.fromisoformat(usuario["plano_expira_em"]):
+        plano = "FREE"
     conn = get_connection()
-    cursor = conn.cursor()
-
-    cursor.execute(
-        """
-        SELECT *
-        FROM planos
-        WHERE nome = ?
-    """,
-        (plano_nome,),
-    )
-
-    plano = cursor.fetchone()
-    conn.close()
-
-    return plano
+    try:
+        return conn.execute("SELECT * FROM planos WHERE nome = ?", (plano,)).fetchone()
+    finally:
+        conn.close()
 
 
-# Mantém compatibilidade com código antigo
 def usuario_premium(plano):
-    return plano.upper() == "PREMIUM"
+    return (plano or "").upper() == "PREMIUM"
 
 
-# NOVAS PERMISSÕES
-def pode_usar_cartao(usuario_uuid):
+def _tem_permissao(usuario_uuid, permissao):
     plano = obter_plano_dados(usuario_uuid)
-    return plano and plano["pode_cartao"] == 1
+    return bool(plano and plano[permissao] == 1)
+
+
+def pode_usar_cartao(usuario_uuid):
+    return _tem_permissao(usuario_uuid, "pode_cartao")
 
 
 def pode_usar_conta_fixa(usuario_uuid):
-    plano = obter_plano_dados(usuario_uuid)
-    return plano and plano["pode_conta_fixa"] == 1
+    return _tem_permissao(usuario_uuid, "pode_conta_fixa")
 
 
 def pode_usar_grafico(usuario_uuid):
-    plano = obter_plano_dados(usuario_uuid)
-    return plano and plano["pode_grafico"] == 1
+    return _tem_permissao(usuario_uuid, "pode_grafico")
 
 
 def sincronizar_plano(usuario_uuid):
     usuario = buscar_usuario_por_uuid(usuario_uuid)
-
-    expira = usuario["plano_expira_em"]
-
-    # 🔥 REGRA CORRETA
-    if expira:
-        data_expira = datetime.fromisoformat(expira)
-
-        if datetime.now() <= data_expira:
-            novo_plano = "PREMIUM"
-        else:
-            novo_plano = "FREE"
-    else:
-        novo_plano = "FREE"
-
+    if not usuario or not usuario["plano_expira_em"]:
+        return
+    if datetime.now() <= datetime.fromisoformat(usuario["plano_expira_em"]):
+        return
     conn = get_connection()
-    conn.execute(
-        "UPDATE usuarios SET plano = ? WHERE uuid = ?",
-        (novo_plano, usuario_uuid),
-    )
-    conn.commit()
-    conn.close()
+    try:
+        conn.execute(
+            "UPDATE usuarios SET plano = 'FREE', plano_expira_em = NULL, "
+            "origem_premium = NULL WHERE uuid = ?", (usuario_uuid,),
+        )
+        conn.commit()
+    finally:
+        conn.close()

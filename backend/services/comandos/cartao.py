@@ -1,5 +1,5 @@
 import re
-from utils.formatters import dinheiro
+from utils.formatters import dinheiro, parse_valor
 from services.cartao import registrar_gasto_cartao
 from db.database import get_connection
 
@@ -19,6 +19,8 @@ def processar_cartao(usuario_uuid, mensagem, buscar_cartao_ativo):
     if match:
         parcelas = int(match.group(1))
         texto = texto[:match.start()].strip()
+    if not 1 <= parcelas <= 120:
+        return "Informe uma quantidade de parcelas entre 1 e 120."
 
     partes = texto.split()
 
@@ -26,7 +28,9 @@ def processar_cartao(usuario_uuid, mensagem, buscar_cartao_ativo):
         return None
 
     try:
-        valor = float(partes[0].replace(",", "."))
+        valor = parse_valor(partes[0])
+        if valor <= 0:
+            return "Informe um valor maior que zero."
     except ValueError:
         return None
 

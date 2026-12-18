@@ -38,7 +38,7 @@ def usuario_painel():
 
     # verificar se existe
     if not usuario:
-        return redirect(url_for("logout"))
+        return redirect(url_for("auth.logout"))
 
     usuario = dict(usuario)
 
@@ -47,7 +47,7 @@ def usuario_painel():
         return render_template("bloqueado.html", usuario=usuario)
 
     # calcular dias restantes
-    if usuario["plano"] == "premium" and usuario["plano_expira_em"]:
+    if usuario["plano"] in ("BASIC", "PREMIUM") and usuario["plano_expira_em"]:
         data = datetime.fromisoformat(usuario["plano_expira_em"])
         usuario["dias_restantes"] = (data - datetime.now()).days
     else:
@@ -132,20 +132,20 @@ def categorias():
 @usuario_required
 def criar_categoria_rota():
     criar_categoria(session["usuario_uuid"], request.form["nome"])
-    return redirect(url_for("categorias"))
+    return redirect(url_for("usuario.categorias"))
 
 
-@usuario_bp.route("/categoria/apagar/<int:categoria_id>")
+@usuario_bp.route("/categoria/apagar/<int:categoria_id>", methods=["POST"])
 @usuario_required
 def apagar_categoria_rota(categoria_id):
     apagar_categoria(categoria_id, session["usuario_uuid"])
-    return redirect(url_for("categorias"))
+    return redirect(url_for("usuario.categorias"))
 
 
 # ======================================================
 # CONTAS FIXAS
 # ======================================================
-@usuario_bp.route("/conta_fixa/apagar/<int:conta_id>")
+@usuario_bp.route("/conta_fixa/apagar/<int:conta_id>", methods=["POST"])
 @usuario_required
 def remover_conta_fixa_rota(conta_id):
     remover_conta_fixa(conta_id, session["usuario_uuid"])

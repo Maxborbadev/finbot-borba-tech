@@ -65,7 +65,7 @@ def total_rendas_periodo(usuario_uuid, inicio=None, fim=None):
                 SELECT COALESCE(SUM(valor), 0)
                 FROM rendas
                 WHERE usuario_uuid = ?
-                  AND data BETWEEN ? AND ?
+                  AND datetime(data) BETWEEN datetime(?) AND datetime(?)
                 """,
                 (usuario_uuid, inicio_str, fim_str),
             )
@@ -109,7 +109,7 @@ def listar_rendas_periodo(usuario_uuid, inicio=None, fim=None):
                 SELECT id, descricao, valor, data
                 FROM rendas
                 WHERE usuario_uuid = ?
-                  AND data BETWEEN ? AND ?
+                  AND datetime(data) BETWEEN datetime(?) AND datetime(?)
                 ORDER BY data DESC
                 """,
                 (usuario_uuid, inicio_str, fim_str),
@@ -131,7 +131,7 @@ def listar_rendas_periodo(usuario_uuid, inicio=None, fim=None):
         for id, descricao, valor, data in resultados:
 
             if isinstance(data, str):
-                data = datetime.strptime(data, "%Y-%m-%d %H:%M:%S")
+                data = datetime.fromisoformat(data)
 
             rendas.append((id, descricao, float(valor), data.strftime("%H:%M")))
 

@@ -1,0 +1,57 @@
+{% from 'icons.html' import icon %}
+{% macro metric(label, value, glyph, tone='teal', caption='') %}
+<article class="metric">
+  <div class="metric-top"><span class="metric-icon {{ tone }}">{{ icon(glyph) }}</span><span class="metric-label">{{ label }}</span></div>
+  <strong class="metric-value">{{ value }}</strong>
+  {% if caption %}<span class="metric-caption">{{ caption }}</span>{% endif %}
+</article>
+{% endmacro %}
+
+{% macro hero_art() %}
+<svg class="hero-art" viewBox="0 0 420 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <g fill="none" stroke="currentColor" stroke-width="1.2">
+  {% for i in range(16) %}
+  <path d="M{{ 10+i*13 }} 190 C{{ 40+i*12 }} 135 {{ 38+i*14 }} 125 {{ 110+i*11 }} 112 S{{ 180+i*10 }} {{ 62-i*3 }} {{ 244+i*10 }} 67 S{{ 330+i*9 }} {{ 10-i*4 }} {{ 440+i*9 }} -20"/>
+  {% endfor %}
+  </g>
+</svg>
+{% endmacro %}
+
+{% macro action(url, label, danger=false, confirm='') %}
+<form method="post" action="{{ url }}" class="inline-form" {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button class="{{ 'danger-text' if danger else '' }}" type="submit">{{ label }}</button>
+</form>
+{% endmacro %}
+
+{% macro user_rows(usuarios) %}
+<div class="record-list" data-user-list>
+{% for u in usuarios %}
+  <article class="record user-record" data-name="{{ (u.nome or '')|lower }}" data-phone="{{ (u.whatsapp_id or '')|lower }}" data-plan="{{ (u.plano or '')|lower }}" data-status="{{ u.status }}">
+    <div class="record-person">
+      <span class="person-avatar">{{ (u.nome or 'U')[:1]|upper }}</span>
+      <div><strong>{{ u.nome or 'Cadastro em andamento' }}</strong><small>{{ u.whatsapp_id or u.email or 'Sem contato' }}</small></div>
+    </div>
+    <span class="pill {{ 'blocked' if u.status == 'bloqueado' else 'active' }}">{{ 'Bloqueado' if u.status == 'bloqueado' else 'Ativo' }}</span>
+    <span class="pill plan">{{ u.plano or 'FREE' }}</span>
+    <div class="record-actions">
+      <a class="icon-button" href="{{ url_for('admin.admin_usuario', uuid=u.uuid) }}" aria-label="Ver perfil de {{ u.nome or 'usuário' }}">{{ icon('eye',18) }}</a>
+      <details class="action-menu">
+        <summary class="icon-button" aria-label="Ações de {{ u.nome or 'usuário' }}">{{ icon('dots',18) }}</summary>
+        <div class="menu-popover">
+          {% if u.plano == 'PREMIUM' %}{{ action(url_for('admin.remover_premium', uuid=u.uuid), 'Remover Premium') }}
+          {% else %}{{ action(url_for('admin.ativar_premium', uuid=u.uuid), 'Ativar Premium') }}{% endif %}
+          {% if u.status == 'bloqueado' %}{{ action(url_for('admin.desbloquear_usuario', uuid=u.uuid), 'Desbloquear') }}
+          {% else %}{{ action(url_for('admin.bloquear_usuario', uuid=u.uuid), 'Bloquear') }}{% endif %}
+          {{ action(url_for('admin.resetar_cartao', uuid=u.uuid), 'Resetar cartões', true, 'Excluir os cartões deste usuário?') }}
+          {{ action(url_for('admin.apagar_gastos', uuid=u.uuid), 'Apagar gastos', true, 'Apagar todos os gastos deste usuário?') }}
+          {{ action(url_for('admin.apagar_rendas', uuid=u.uuid), 'Apagar rendas', true, 'Apagar todas as rendas deste usuário?') }}
+          {{ action(url_for('admin.apagar_usuario', uuid=u.uuid), 'Excluir usuário', true, 'Excluir este usuário e seus dados?') }}
+        </div>
+      </details>
+    </div>
+  </article>
+{% else %}<p class="empty">Nenhum usuário cadastrado.</p>{% endfor %}
+<p class="empty" data-no-results hidden>Nenhum usuário encontrado.</p>
+</div>
+{% endmacro %}

@@ -1,286 +1,41 @@
-<!doctype html>
-<html lang="pt-BR">
-  <head>
-    <meta charset="UTF-8" />
-    <title>FinBot • Painel Administrativo</title>
-
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
-    <link
-      rel="icon"
-      type="image/png"
-      sizes="16x16"
-      href="{{ url_for('static', filename='ico16.png') }}"
-    />
-
-    <link
-      rel="icon"
-      type="image/png"
-      sizes="32x32"
-      href="{{ url_for('static', filename='ico32.png') }}"
-    />
-
-    <link
-      rel="apple-touch-icon"
-      sizes="180x180"
-      href="{{ url_for('static', filename='ico180.png') }}"
-    />
-
-    <link
-      rel="stylesheet"
-      href="{{ url_for('static', filename='admin_painel.css') }}"
-    />
-  </head>
-
-  <body>
-    <div class="dashboard">
-      <!-- SIDEBAR -->
-
-      <aside class="sidebar">
-        <div class="logo">⭐ FinBot</div>
-
-        <nav class="menu">
-          <a class="active">📊 Dashboard</a>
-          <a href="/admin/usuarios">👥 Usuários</a>
-          <a href="/planos">⭐ Planos</a>
-          <a>💳 Assinaturas</a>
-          <a>📈 Financeiro</a>
-          <a>⚙️ Configurações</a>
-        </nav>
-
-        <a class="logout" href="/logout"> 🚪 Sair </a>
-      </aside>
-
-      <!-- MAIN -->
-
-      <main class="main">
-        <!-- HEADER -->
-
-        <header class="header">
-          <div class="header-left">
-            <button class="menu-toggle">☰</button>
-
-            <h1>Painel Administrativo</h1>
-          </div>
-
-          <div class="header-right">
-            <span class="admin">Administrador</span>
-          </div>
-        </header>
-
-        <!-- ESTATÍSTICAS -->
-
-        <section class="stats">
-          <div class="stat-card">
-            <div class="stat-header">
-              <span class="icon info">👥</span>
-              <span class="stat-title">Usuários</span>
-            </div>
-            <div class="stat-value">{{ total }}</div>
-          </div>
-
-          <div class="stat-card">
-            <div class="stat-header">
-              <span class="icon warning">⭐</span>
-              <span class="stat-title">Premium</span>
-            </div>
-            <div class="stat-value">{{ premium }}</div>
-          </div>
-
-          <div class="stat-card">
-            <div class="stat-header">
-              <span class="icon primary">💎</span>
-              <span class="stat-title">Basic</span>
-            </div>
-            <div class="stat-value">{{ basic }}</div>
-          </div>
-
-          <div class="stat-card">
-            <div class="stat-header">
-              <span class="icon success">🟢</span>
-              <span class="stat-title">Ativos hoje</span>
-            </div>
-            <div class="stat-value">{{ ativos_hoje }}</div>
-          </div>
-
-          <div class="stat-card">
-            <div class="stat-header">
-              <span class="icon primary">🆕</span>
-              <span class="stat-title">Novos hoje</span>
-            </div>
-            <div class="stat-value">{{ novos_hoje }}</div>
-          </div>
-
-          <div class="stat-card">
-            <div class="stat-header">
-              <span class="icon warning">⚠️</span>
-              <span class="stat-title">Expiram em 7 dias</span>
-            </div>
-            <div class="stat-value">{{ expiram }}</div>
-          </div>
-
-          <div class="stat-card">
-            <div class="stat-header">
-              <span class="icon success">💰</span>
-              <span class="stat-title">Receita estimada</span>
-            </div>
-            <div class="stat-value">R$ {{ receita|dinheiro }}</div>
-          </div>
-
-          <div class="stat-card">
-            <div class="stat-header">
-              <span class="icon danger">📉</span>
-              <span class="stat-title">Gastos</span>
-            </div>
-            <div class="stat-value">R$ {{ gastos|dinheiro }}</div>
-          </div>
-
-          <div class="stat-card">
-            <div class="stat-header">
-              <span class="icon success">📈</span>
-              <span class="stat-title">Rendas</span>
-            </div>
-            <div class="stat-value">R$ {{ rendas|dinheiro }}</div>
-          </div>
-
-          <div
-            class="stat-card saldo {% if saldo < 0 %}negativo{% else %}positivo{% endif %}"
-          >
-            <div class="stat-header">
-              <span class="icon primary">⚖️</span>
-              <span class="stat-title">Saldo</span>
-            </div>
-            <div class="stat-value">R$ {{ saldo|dinheiro }}</div>
-          </div>
-        </section>
-
-        <section class="admin-tools">
-          <a href="/admin/aviso">
-            <button class="tool">📢 Enviar aviso</button>
-          </a>
-
-          <button id="btnPremiumHoje" class="tool">
-            🎁 7 dias grátis (novos usuários)
-          </button>
-        </section>
-
-        <!-- LISTA DE USUÁRIOS -->
-        <section class="users">
-          <div class="section-header">
-            <h2>Usuários cadastrados</h2>
-
-            <input
-              type="text"
-              id="buscarUsuario"
-              placeholder="🔎 Buscar usuário..."
-              class="user-search"
-            />
-          </div>
-
-          <div class="user-list">
-            {% for u in usuarios %}
-
-            <div
-              class="user-item"
-              data-nome="{{ u.nome|lower }}"
-              data-whatsapp="{{ u.whatsapp_id|lower }}"
-            >
-              <!-- CONTEÚDO DO USUÁRIO -->
-
-              <div class="user-main">
-                <div class="user-name">{{ u.nome }}</div>
-
-                <div class="user-meta">
-                  <span>📱 {{ u.whatsapp_id or '—' }}</span>
-                  {% if u.status == 'bloqueado' %}
-
-                    <span class="badge bloqueado">Bloqueado</span>
-
-                  {% else %}
-
-                    <span class="badge ativo">Ativo</span>
-
-                    {% if u.plano == 'PREMIUM' %}
-
-                      <span class="badge premium">Premium</span>
-
-                      {% if u.expira_formatado %}
-                      <span class="expire">
-                        expira em {{ u.expira_formatado }} • {{ u.dias_restantes }} dias
-                      </span>
-                      {% endif %}
-
-                    {% elif u.plano == 'BASIC' %}
-
-                      <span class="badge basic">Basic</span>
-
-                      {% if u.expira_formatado %}
-                      <span class="expire">
-                        expira em {{ u.expira_formatado }} • {{ u.dias_restantes }} dias
-                      </span>
-                      {% endif %}
-
-                    {% else %}
-
-                      <span class="badge free">Free</span>
-
-                    {% endif %}
-
-                  {% endif %}
-                  
-                </div>
-              </div>
-
-              <!-- AÇÕES -->
-
-              <div class="user-actions">
-                {% if u.status == 'bloqueado' %}
-
-                <a href="/admin/usuario/{{ u.uuid }}">
-                  <button class="btn ver">👁 Ver</button>
-                </a>
-
-                <a href="/desbloquear/{{ u.uuid }}">
-                  <button class="btn desbloquear">🔓 Desbloquear</button>
-                </a>
-
-                {% else %} {% if u.plano == 'PREMIUM' %}
-
-                <a href="/remover_premium/{{ u.uuid }}">
-                  <button class="btn remover">⛔ Remover</button>
-                </a>
-
-                {% else %}
-
-                <a href="/ativar_premium/{{ u.uuid }}">
-                  <button class="btn premium">⭐ Premium</button>
-                </a>
-
-                {% endif %}
-
-                <a href="/bloquear/{{ u.uuid }}">
-                  <button class="btn bloquear">🔒 Bloquear</button>
-                </a>
-
-                {% endif %}
-
-                <a
-                  href="/apagar_usuario/{{ u.uuid }}"
-                  onclick="
-                    return confirm('Deseja realmente apagar este usuário?');
-                  "
-                >
-                  <button class="btn apagar">🗑️ Apagar</button>
-                </a>
-              </div>
-            </div>
-
-            {% endfor %}
-          </div>
-        </section>
-      </main>
-    </div>
-
-    <script src="{{ url_for('static', filename='admin_painel.js') }}"></script>
-  </body>
-</html>
+{% extends 'base.html' %}
+{% set mode = 'admin' %}
+{% from 'icons.html' import icon %}
+{% from 'components.html' import metric, hero_art, user_rows %}
+{% block title %}Visão geral{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><p class="eyebrow">ADMINISTRAÇÃO</p><h1>Visão geral</h1><p class="muted">Acompanhe a operação do FinBot em um só lugar.</p></div>
+  <span class="date-label" data-today>{{ icon('calendar',18) }} <span></span></span>
+</div>
+<section class="hero admin-hero">
+  {{ hero_art() }}
+  <div class="hero-copy"><span class="hero-tag"><span class="status-dot"></span> CENTRAL DE GESTÃO</span>
+    <h2>Seu negócio em números</h2><p>Indicadores, usuários e planos em tempo real.</p>
+  </div>
+</section>
+<section class="metrics" aria-label="Indicadores principais">
+  {{ metric('Usuários cadastrados', total, 'users', 'teal', 'Total na plataforma') }}
+  {{ metric('Receita aprovada', 'R$ ' ~ (receita|dinheiro), 'wallet', 'blue', 'Pagamentos confirmados') }}
+  {{ metric('Planos Premium', premium - basic, 'layers', 'violet', 'Assinaturas Premium') }}
+  {{ metric('Saldo dos usuários', 'R$ ' ~ (saldo|dinheiro), 'chart', 'amber', 'Saldo consolidado') }}
+</section>
+<section class="panel activity-panel">
+  <div class="panel-heading"><div><p class="eyebrow">OPERAÇÃO</p><h2>Atividade e finanças</h2></div></div>
+  <div class="activity-grid">
+    {% for label, value in [('Ativos hoje', ativos_hoje),('Novos hoje', novos_hoje),('Expiram em 7 dias', expiram),('Planos Basic', basic),('Gastos', 'R$ ' ~ (gastos|dinheiro)),('Rendas', 'R$ ' ~ (rendas|dinheiro))] %}
+    <div class="activity-item"><span>{{ label }}</span><strong>{{ value }}</strong></div>
+    {% endfor %}
+  </div>
+</section>
+<section class="panel">
+  <div class="panel-heading"><div><p class="eyebrow">CADASTROS</p><h2>Usuários recentes</h2></div>
+    <a class="button secondary" href="{{ url_for('admin.admin_usuarios') }}">Ver todos {{ icon('arrow',17) }}</a>
+  </div>
+  {{ user_rows(usuarios[:6]) }}
+</section>
+<section class="quick-actions">
+  <a class="button secondary" href="{{ url_for('admin.admin_aviso') }}">{{ icon('bell',18) }} Enviar aviso</a>
+  <button class="button secondary" id="btnPremiumHoje" type="button">{{ icon('layers',18) }} Premium para novos usuários</button>
+</section>
+{% endblock %}

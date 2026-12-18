@@ -1,0 +1,58 @@
+{% from 'icons.html' import icon, brand %}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="theme-color" content="#122338">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}FinBot{% endblock %} · FinBot</title>
+  <link rel="icon" href="{{ url_for('static', filename='mark.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body class="{% block body_class %}app-shell{% endblock %}">
+{% block body %}
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  <div class="shell">
+    <button class="nav-backdrop" type="button" aria-label="Fechar navegação" hidden></button>
+    <aside class="sidebar" id="navegacao" aria-label="Navegação principal">
+      <a class="brand" href="{{ url_for('admin.painel') if mode == 'admin' else url_for('usuario.usuario_painel') }}">{{ brand() }}</a>
+      <div class="sidebar-caption">{{ 'GESTÃO FINBOT' if mode == 'admin' else 'ÁREA FINANCEIRA' }}</div>
+      <nav class="side-nav">
+        {% if mode == 'admin' %}
+          {% for endpoint, label, glyph in [('admin.painel','Visão geral','grid'),('admin.admin_usuarios','Usuários','users'),('admin.admin_planos','Planos','layers'),('admin.admin_aviso','Avisos','bell')] %}
+          <a href="{{ url_for(endpoint) }}" class="{{ 'current' if request.endpoint == endpoint or (endpoint == 'admin.admin_usuarios' and request.endpoint == 'admin.admin_usuario') }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ icon(glyph) }}<span>{{ label }}</span></a>
+          {% endfor %}
+        {% else %}
+          {% for endpoint, label, glyph in [('usuario.usuario_painel','Visão geral','grid'),('cartao.cartoes_painel','Cartões','card'),('usuario.resumo','Resumo','chart'),('usuario.categorias','Categorias','tag')] %}
+          {% if endpoint != 'cartao.cartoes_painel' or can_cards %}
+          <a href="{{ url_for(endpoint) }}" class="{{ 'current' if request.endpoint == endpoint }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ icon(glyph) }}<span>{{ label }}</span></a>
+          {% endif %}
+          {% endfor %}
+        {% endif %}
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="side-status"><span class="status-dot"></span> FinBot Finance</div>
+        <a class="side-logout" href="{{ url_for('auth.logout') }}">{{ icon('logout') }}<span>Sair da conta</span></a>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-start">
+          <button class="nav-toggle" type="button" aria-label="Abrir navegação" aria-expanded="false" aria-controls="navegacao">{{ icon('menu') }}</button>
+          <span class="breadcrumb">FinBot <span>/</span> {% block crumb %}Visão geral{% endblock %}</span>
+        </div>
+        <div class="account-chip"><span class="avatar">{{ 'AD' if mode == 'admin' else (usuario.nome[:1]|upper if usuario and usuario.nome else 'U') }}</span><span>{{ 'Administrador' if mode == 'admin' else 'Minha conta' }}</span></div>
+      </header>
+      <main id="conteudo" class="content">
+        {% block content %}{% endblock %}
+      </main>
+      <footer class="site-footer">FinBot <span>·</span> Borba Tech</footer>
+    </div>
+  </div>
+{% endblock %}
+<div class="toast-region" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

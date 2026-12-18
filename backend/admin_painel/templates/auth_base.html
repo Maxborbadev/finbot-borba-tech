@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% from 'icons.html' import brand, icon %}
+{% block body_class %}auth-page{% endblock %}
+{% block body %}
+<main class="auth-layout" id="conteudo">
+  <section class="auth-story">
+    <a class="brand" href="{{ url_for('auth.login') }}">{{ brand() }}</a>
+    <div class="auth-story-content">
+      <span class="hero-tag">{{ icon('shield',16) }} FINBOT FINANCE</span>
+      <h1>Clareza para cada decisão financeira.</h1>
+      <p>Um espaço seguro para acompanhar números, organizar lançamentos e cuidar das suas finanças.</p>
+      <div class="auth-visual" aria-hidden="true">
+        <div class="visual-grid"></div>
+        <svg viewBox="0 0 400 150" preserveAspectRatio="none"><path d="M0 125 C40 125 45 100 75 108 S120 100 145 83 S185 94 215 63 S250 72 280 45 S330 51 355 22 S385 20 400 8" fill="none" stroke="#79e2c6" stroke-width="3"/><path d="M0 125 C40 125 45 100 75 108 S120 100 145 83 S185 94 215 63 S250 72 280 45 S330 51 355 22 S385 20 400 8 L400 150 L0 150Z" fill="url(#fade)"/><defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#48c7a3" stop-opacity=".28"/><stop offset="1" stop-color="#48c7a3" stop-opacity="0"/></linearGradient></defs></svg>
+      </div>
+    </div>
+    <div class="auth-story-footer">FinBot <span>·</span> Borba Tech</div>
+  </section>
+  <section class="auth-form-side">
+    <div class="auth-form-wrap">
+      <div class="mobile-brand">{{ brand() }}</div>
+      {% block auth_content %}{% endblock %}
+    </div>
+  </section>
+</main>
+{% endblock %}

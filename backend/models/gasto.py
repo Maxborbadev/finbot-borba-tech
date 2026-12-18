@@ -148,7 +148,7 @@ def listar_gastos_periodo(usuario_uuid, inicio=None, fim=None):
 
         for id, descricao, valor, categoria, data in resultados:
             if isinstance(data, str):
-                data = datetime.strptime(data, "%Y-%m-%d %H:%M:%S")
+                data = datetime.fromisoformat(data)
 
             gastos.append((
                 id,

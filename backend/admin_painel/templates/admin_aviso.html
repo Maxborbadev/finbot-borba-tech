@@ -1,42 +1,13 @@
-<!doctype html>
-<html lang="pt-BR">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
-    <title>Enviar aviso</title>
-
-    <link
-      rel="stylesheet"
-      href="{{ url_for('static', filename='admin_aviso.css') }}"
-    />
-  </head>
-
-  <body>
-    <h2>Enviar aviso</h2>
-
-    <div class="aviso-container">
-      <form method="POST" action="/admin/enviar_aviso">
-        <label>Enviar para</label>
-
-        <select name="tipo">
-          <option value="todos">Todos usuários</option>
-
-          <option value="premium">Apenas Premium</option>
-
-          <option value="free">Apenas Free</option>
-
-          <option value="expirando">Premium expirando</option>
-        </select>
-
-        <textarea
-          name="mensagem"
-          placeholder="Digite a mensagem..."
-          required
-        ></textarea>
-
-        <button type="submit">Enviar aviso</button>
-      </form>
-    </div>
-  </body>
-</html>
+{% extends 'base.html' %}
+{% set mode = 'admin' %}
+{% block title %}Avisos{% endblock %}
+{% block crumb %}Avisos{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">COMUNICAÇÃO</p><h1>Enviar aviso</h1><p class="muted">Envie uma mensagem pelo WhatsApp para um grupo de usuários.</p></div></div>
+<form class="panel form-panel" method="post" action="{{ url_for('admin.enviar_aviso') }}" data-confirm="Enviar este aviso aos destinatários selecionados?">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Destinatários<select name="tipo"><option value="todos">Todos os usuários ativos</option><option value="premium">Premium</option><option value="free">Free</option><option value="expirando">Premium expirando</option></select></label>
+  <label>Mensagem<textarea name="mensagem" rows="6" placeholder="Escreva seu aviso..." required></textarea></label>
+  <button type="submit" class="button primary">Enviar aviso</button>
+</form>
+{% endblock %}

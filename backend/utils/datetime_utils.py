@@ -1,11 +1,11 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 
 def agora_brasil():
     """
     Retorna a data e hora atual no fuso do Brasil (UTC-3)
     """
-    return datetime.utcnow() - timedelta(hours=3)
+    return datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=3)
 
 
 def agora_brasil_str():

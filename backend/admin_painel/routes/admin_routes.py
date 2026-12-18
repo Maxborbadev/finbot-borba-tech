@@ -141,16 +141,15 @@ def admin_aviso():
 
 
 @admin_bp.route("/admin/enviar_aviso", methods=["POST"])
-@csrf.exempt
 @admin_required
 def enviar_aviso():
 
-    tipo = request.form["tipo"]
+    tipo = request.form["tipo"].upper()
     mensagem = request.form["mensagem"]
 
     db = get_db()
 
-    if tipo == "todos":
+    if tipo == "TODOS":
 
         usuarios = db.execute(
             "SELECT whatsapp_id FROM usuarios WHERE status='ativo' AND estado='ativo'"
@@ -168,7 +167,7 @@ def enviar_aviso():
             "SELECT whatsapp_id FROM usuarios WHERE plano='FREE' AND status='ativo' AND estado='ativo'"
         ).fetchall()
 
-    elif tipo == "expirando":
+    elif tipo == "EXPIRANDO":
 
         usuarios = db.execute(
             """
@@ -180,6 +179,10 @@ def enviar_aviso():
             AND plano_expira_em <= DATE('now','+7 day')
             """
         ).fetchall()
+
+    else:
+        db.close()
+        return "Destino inválido", 400
 
     db.close()
 
@@ -203,7 +206,7 @@ def enviar_aviso():
     return redirect(url_for("admin.painel"))
 
 
-@admin_bp.route("/ativar_premium/<uuid>")
+@admin_bp.route("/ativar_premium/<uuid>", methods=["POST"])
 @admin_required
 def ativar_premium(uuid):
 
@@ -238,7 +241,7 @@ def ativar_premium(uuid):
 
     return redirect(url_for("admin.painel"))
 
-@admin_bp.route("/remover_premium/<uuid>")
+@admin_bp.route("/remover_premium/<uuid>", methods=["POST"])
 @admin_required
 def remover_premium(uuid):
     db = get_db()
@@ -256,7 +259,7 @@ def remover_premium(uuid):
     return redirect(url_for("admin.painel"))
 
 
-@admin_bp.route("/bloquear/<uuid>")
+@admin_bp.route("/bloquear/<uuid>", methods=["POST"])
 @admin_required
 def bloquear_usuario(uuid):
     db = get_db()
@@ -269,7 +272,7 @@ def bloquear_usuario(uuid):
     return redirect(url_for("admin.painel"))
 
 
-@admin_bp.route("/desbloquear/<uuid>")
+@admin_bp.route("/desbloquear/<uuid>", methods=["POST"])
 @admin_required
 def desbloquear_usuario(uuid):
     db = get_db()
@@ -282,7 +285,7 @@ def desbloquear_usuario(uuid):
     return redirect(url_for("admin.painel"))
 
 
-@admin_bp.route("/apagar_usuario/<uuid>")
+@admin_bp.route("/apagar_usuario/<uuid>", methods=["POST"])
 @admin_required
 def apagar_usuario(uuid):
     db = get_db()
@@ -417,12 +420,17 @@ def admin_planos():
 # EDITAR PLANOS 
 # ======================================================
 @admin_bp.route("/admin/planos/editar/<int:plano_id>", methods=["POST"])
-@csrf.exempt
 @admin_required
 def editar_plano(plano_id):
 
-    limite = request.form.get("limite")
-    preco = request.form.get("preco")
+    from utils.formatters import parse_valor
+    try:
+        limite = int(request.form.get("limite", ""))
+        preco = parse_valor(request.form.get("preco", ""))
+        if limite < 0:
+            raise ValueError
+    except ValueError:
+        return "Limite ou preço inválido.", 400
 
     pode_cartao = 1 if request.form.get("pode_cartao") == "on" else 0
     pode_conta_fixa = 1 if request.form.get("pode_conta_fixa") == "on" else 0
@@ -445,7 +453,7 @@ def editar_plano(plano_id):
 
     return redirect(url_for("admin.admin_planos"))
 
-@admin_bp.route("/resetar_cartao/<uuid>")
+@admin_bp.route("/resetar_cartao/<uuid>", methods=["POST"])
 @admin_required
 def resetar_cartao(uuid):
 
@@ -465,12 +473,19 @@ def resetar_cartao(uuid):
     return redirect(url_for("admin.admin_usuarios"))
 
 
-@admin_bp.route("/apagar_gastos/<uuid>")
+@admin_bp.route("/apagar_gastos/<uuid>", methods=["POST"])
 @admin_required
 def apagar_gastos(uuid):
 
     db = get_db()
 
+    db.execute("BEGIN IMMEDIATE")
+    db.execute(
+        "UPDATE usuarios SET saldo = saldo + "
+        "(SELECT COALESCE(SUM(valor), 0) FROM compras WHERE usuario_uuid = ?) "
+        "WHERE uuid = ?", (uuid, uuid),
+    )
+    db.execute("DELETE FROM compras WHERE usuario_uuid = ?", (uuid,))
     db.execute(
         """
         DELETE FROM gastos_cartao
@@ -485,12 +500,18 @@ def apagar_gastos(uuid):
     return redirect(url_for("admin.admin_usuarios"))
 
 
-@admin_bp.route("/apagar_rendas/<uuid>")
+@admin_bp.route("/apagar_rendas/<uuid>", methods=["POST"])
 @admin_required
 def apagar_rendas(uuid):
 
     db = get_db()
 
+    db.execute("BEGIN IMMEDIATE")
+    db.execute(
+        "UPDATE usuarios SET saldo = saldo - "
+        "(SELECT COALESCE(SUM(valor), 0) FROM rendas WHERE usuario_uuid = ?) "
+        "WHERE uuid = ?", (uuid, uuid),
+    )
     db.execute(
         """
         DELETE FROM rendas
@@ -505,7 +526,6 @@ def apagar_rendas(uuid):
     return redirect(url_for("admin.admin_usuarios"))
 
 @admin_bp.route("/admin/premium-hoje", methods=["POST"])
-@csrf.exempt
 @admin_required
 def dar_premium_hoje():
 

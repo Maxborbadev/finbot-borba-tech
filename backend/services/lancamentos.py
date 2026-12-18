@@ -28,6 +28,8 @@ PALAVRAS_RENDA = [
     "recebido",
 ]
 
+PADRAO_VALOR = r"(?<![\w.,-])(?:\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[,.]\d{1,2})?)(?![\w.,])"
+
 
 def contar_lancamentos_mes(usuario_uuid):
     conn = get_connection()
@@ -65,14 +67,19 @@ def contar_lancamentos_mes(usuario_uuid):
 
     total_rendas = cursor.fetchone()["total"]
 
+    total_cartoes = conn.execute(
+        "SELECT COUNT(DISTINCT COALESCE(compra_id, 'id-' || id)) FROM gastos_cartao "
+        "WHERE usuario_uuid = ? AND strftime('%m', data_compra) = ? "
+        "AND strftime('%Y', data_compra) = ?",
+        (usuario_uuid, f"{mes:02d}", str(ano)),
+    ).fetchone()[0]
     conn.close()
-
-    return total_gastos + total_rendas
+    return total_gastos + total_rendas + total_cartoes
 
 
 def detectar_valor(texto):
 
-    numeros = re.findall(r"\d{1,3}(?:\.\d{3})*(?:,\d{2})|\d+(?:[.,]\d+)?", texto)
+    numeros = re.findall(PADRAO_VALOR, texto)
 
     if not numeros:
         return None
@@ -99,7 +106,7 @@ def detectar_intencao(texto):
 def extrair_descricao(texto_original):
 
     descricao = re.sub(
-        r"\d{1,3}(?:\.\d{3})*(?:,\d{2})|\d+(?:[.,]\d+)?", "", texto_original
+        PADRAO_VALOR, "", texto_original, count=1
     )
 
     descricao = re.sub(
@@ -121,10 +128,6 @@ def processar_lancamento(
     from services.permissoes import obter_plano_dados
 
     plano_dados = obter_plano_dados(usuario_uuid)
-
-    from db.database import get_connection
-    conn = get_connection()
-    cursor = conn.cursor()
 
     # Segurança: se não achar plano
     if not plano_dados:
@@ -149,6 +152,9 @@ def processar_lancamento(
     # COMANDO CARTAO
     # =========================
     if mensagem.startswith("cartao") or mensagem.startswith("cartão"):
+        from services.permissoes import pode_usar_cartao
+        if not pode_usar_cartao(usuario_uuid):
+            return mensagens.msg_plano_pago()
 
         resposta = processar_cartao(
             usuario_uuid, mensagem_original, buscar_cartao_ativo
@@ -159,7 +165,7 @@ def processar_lancamento(
 
     valor = detectar_valor(mensagem)
 
-    if not valor:
+    if valor is None or valor <= 0:
         return (
             "❌ Não encontrei o valor na sua mensagem.\n\n"
             "Digite o valor junto com a descrição.\n\n"
@@ -170,7 +176,7 @@ def processar_lancamento(
         )
 
     texto_sem_numero = re.sub(
-        r"\d{1,3}(?:\.\d{3})*(?:,\d{2})|\d+(?:[.,]\d+)?", "", mensagem_original
+        PADRAO_VALOR, "", mensagem_original, count=1
     ).strip()
 
     if texto_sem_numero == "":

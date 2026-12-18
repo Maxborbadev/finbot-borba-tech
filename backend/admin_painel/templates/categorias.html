@@ -1,27 +1,20 @@
-<!doctype html>
-<html>
-<head>
-  <title>Categorias</title>
-</head>
-<body>
-
-<h1>📂 Minhas Categorias</h1>
-
-<form method="post" action="/categoria/criar">
-  <input name="nome" placeholder="Nova categoria" required>
-  <button type="submit">Adicionar</button>
+{% extends 'base.html' %}
+{% set mode = 'user' %}
+{% from 'icons.html' import icon %}
+{% block title %}Categorias{% endblock %}
+{% block crumb %}Categorias{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">ORGANIZAÇÃO</p><h1>Categorias</h1><p class="muted">Organize seus lançamentos com categorias personalizadas.</p></div></div>
+<form class="panel form-panel" method="post" action="{{ url_for('usuario.criar_categoria_rota') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Nome da categoria<input name="nome" placeholder="Ex. Transporte" maxlength="80" required></label>
+  <button class="button primary" type="submit">{{ icon('plus',18) }} Adicionar categoria</button>
 </form>
-
-<ul>
-  {% for c in categorias %}
-    <li>
-      {{ c[1] }}
-      <a href="/categoria/apagar/{{ c[0] }}">🗑️</a>
-    </li>
-  {% endfor %}
-</ul>
-
-<a href="/usuario_painel">Voltar</a>
-
-</body>
-</html>
+<section class="panel"><div class="panel-heading"><h2>Suas categorias</h2></div><div class="record-list">
+{% for c in categorias %}<article class="record simple-record"><strong>{{ c.nome }}</strong>
+  <form method="post" action="{{ url_for('usuario.apagar_categoria_rota', categoria_id=c.id) }}" data-confirm="Excluir esta categoria?">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="icon-button danger-text" aria-label="Excluir categoria">{{ icon('trash',18) }}</button>
+  </form></article>
+{% else %}<p class="empty">Nenhuma categoria personalizada.</p>{% endfor %}
+</div></section>
+{% endblock %}

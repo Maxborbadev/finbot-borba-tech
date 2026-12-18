@@ -1,5 +1,7 @@
 from services.mercado_pago import criar_pix
 from db.database import get_connection
+from services.planos import obter_preco_plano
+from utils.formatters import dinheiro
 
 
 def comando_upgrade(usuario):
@@ -19,11 +21,11 @@ def comando_upgrade(usuario):
         "1️⃣ BASIC\n"
         "• 100 lançamentos/mês\n"
         "• Cartões + contas fixas + gráficos\n"
-        "💰 R$ 6,99/mês\n\n"
+        f"💰 R$ {dinheiro(obter_preco_plano('BASIC'))}/mês\n\n"
         "2️⃣ PREMIUM\n"
         "• Lançamentos ilimitados\n"
         "• Todos os recursos liberados\n"
-        "💰 R$ 15,00/mês\n\n"
+        f"💰 R$ {dinheiro(obter_preco_plano('PREMIUM'))}/mês\n\n"
         "👉 Responda com *1* ou *2*\n\n"
         "Digite *0* ou *sair* para cancelar."
     )
@@ -39,24 +41,6 @@ def comando_upgrade_escolha(usuario, escolha):
         plano = "PREMIUM"
     else:
         return "❌ Opção inválida. Digite 1 ou 2."
-
-    db = get_connection()
-
-    pagamento_pendente = db.execute(
-        """
-        SELECT id
-        FROM pagamentos
-        WHERE usuario_uuid = ?
-        AND status = 'pendente'
-        AND criado_em > datetime('now', '-30 minutes')
-        """,
-        (usuario["uuid"],),
-    ).fetchone()
-
-    db.close()
-
-    if pagamento_pendente:
-        return "⚠️ Você já tem um pagamento pendente.\nFinalize ou aguarde expirar."
 
     # 🔥 AGORA SIM volta para ativo
     db = get_connection()
@@ -77,7 +61,7 @@ def comando_upgrade_escolha(usuario, escolha):
 
     nome = usuario["nome"]
 
-    preco = "R$ 6,99" if plano == "BASIC" else "R$ 15,00"
+    preco = "R$ " + dinheiro(pagamento["valor"])
 
     mensagem = (
         f"💎 *PLANO {plano}*\n"

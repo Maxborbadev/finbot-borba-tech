@@ -71,6 +71,7 @@ build/
 # Cache
 # ======================
 .cache/
+.local/
 *.cache
 
 # ======================
@@ -90,3 +91,4 @@ financas.db
 # ======================
 .DS_Store
 Thumbs.db
+!.env.example

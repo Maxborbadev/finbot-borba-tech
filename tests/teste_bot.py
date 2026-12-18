@@ -1,18 +1,22 @@
+"""Cliente manual para probar o bot localmente."""
 import requests
 
-url = "http://127.0.0.1:5000/mensagem"
 
-telefone = "22219"
+def main():
+    while True:
+        try:
+            texto = input("Mensagem (Ctrl+C para sair): ")
+            resposta = requests.post(
+                "http://127.0.0.1:5000/mensagem",
+                json={"telefone": "22219", "texto": texto}, timeout=30,
+            )
+            resposta.raise_for_status()
+            print("Bot:", resposta.json()["resposta"])
+        except requests.RequestException as erro:
+            print("Falha na conexão:", erro)
+        except (KeyboardInterrupt, EOFError):
+            break
 
-while True:
-    texto = input("Mensagem: ")
 
-    data = {
-        "telefone": telefone,
-        "texto": texto
-    }
-
-    r = requests.post(url, json=data)
-
-    print("Bot:", r.json()["resposta"])
-    print()
+if __name__ == "__main__":
+    main()

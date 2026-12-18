@@ -12,14 +12,14 @@ gastos_bp = Blueprint("gastos", __name__)
 # ======================================================
 # GASTOS / RENDAS
 # ======================================================
-@gastos_bp.route("/gasto/apagar/<int:gasto_id>")
+@gastos_bp.route("/gasto/apagar/<int:gasto_id>", methods=["POST"])
 @usuario_required
 def apagar_gasto_rota(gasto_id):
     apagar_gasto(gasto_id, session["usuario_uuid"])
     return redirect(url_for("usuario.usuario_painel"))
 
 
-@gastos_bp.route("/renda/apagar/<int:renda_id>")
+@gastos_bp.route("/renda/apagar/<int:renda_id>", methods=["POST"])
 @usuario_required
 def apagar_renda_rota(renda_id):
     apagar_renda(renda_id, session["usuario_uuid"])
@@ -28,7 +28,6 @@ def apagar_renda_rota(renda_id):
 
 @gastos_bp.route("/gasto/editar/<int:gasto_id>", methods=["POST"])
 @usuario_required
-@csrf.exempt
 def editar_gasto_rota(gasto_id):
     editar_gasto(
         gasto_id,

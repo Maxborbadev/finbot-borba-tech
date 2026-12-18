@@ -1,5 +1,6 @@
 import os
 import sqlite3
+from flask import g, has_app_context
 from utils.datetime_utils import agora_brasil_str
 from werkzeug.security import generate_password_hash
 
@@ -7,7 +8,7 @@ from werkzeug.security import generate_password_hash
 # CAMINHO DO BANCO
 # ======================================================
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, "financas.db")
+DB_PATH = os.environ.get("FINBOT_DB_PATH", os.path.join(BASE_DIR, "financas.db"))
 
 
 # ======================================================
@@ -21,7 +22,16 @@ def get_connection():
     conn.execute("PRAGMA journal_mode = WAL;")
     conn.execute("PRAGMA synchronous = NORMAL;")
 
+    if has_app_context():
+        if "conexoes_db" not in g:
+            g.conexoes_db = []
+        g.conexoes_db.append(conn)
     return conn
+
+
+def fechar_conexoes(_erro=None):
+    for conn in g.pop("conexoes_db", []):
+        conn.close()
 
 def garantir_coluna(conn, tabela, coluna, definicao):
     cursor = conn.cursor()
@@ -315,8 +325,8 @@ CREATE TABLE IF NOT EXISTS gastos_cartao (
 
     garantir_coluna(conn, "gastos_cartao", "categoria", "TEXT")
     garantir_coluna(conn, "usuarios", "origem_premium", "TEXT")
-    garantir_coluna(conn, "usuarios", "origem_premium", "TEXT")
     garantir_coluna(conn, "pagamentos", "valor", "REAL")
+    garantir_coluna(conn, "pagamentos", "plano", "TEXT")
 
 
     # ---------------- PLANOS PADRÃO ----------------
@@ -334,10 +344,6 @@ CREATE TABLE IF NOT EXISTS gastos_cartao (
     INSERT OR IGNORE INTO planos (nome, limite_mensal, pode_cartao, pode_conta_fixa, pode_grafico, preco)
     VALUES ('PREMIUM', 999999, 1, 1, 1, 15.00)
     """)
-
-    # Atualiza preços caso já existam
-    cursor.execute("UPDATE planos SET preco = 6.99 WHERE nome = 'BASIC'")
-    cursor.execute("UPDATE planos SET preco = 15.00 WHERE nome = 'PREMIUM'")
 
     # ---------------- CORRIGIR PLANOS DOS USUÁRIOS ----------------
 
@@ -364,9 +370,6 @@ def criar_admin_padrao():
 
     admin_password = os.getenv("ADMIN_PASSWORD")
 
-    if not admin_password:
-        raise Exception("ADMIN_PASSWORD não definida no .env")
-
     cursor.execute(
         """
         SELECT id
@@ -379,6 +382,9 @@ def criar_admin_padrao():
     existe_admin = cursor.fetchone()
 
     if not existe_admin:
+        if not admin_password:
+            conn.close()
+            raise RuntimeError("Defina ADMIN_PASSWORD para criar o administrador inicial.")
         cursor.execute(
             """
             INSERT INTO usuarios (

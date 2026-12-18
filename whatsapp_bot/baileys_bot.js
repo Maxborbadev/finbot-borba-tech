@@ -1,231 +1,153 @@
-require("dotenv").config();
+const path = require("path");
+require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
+const { timingSafeEqual } = require("crypto");
 const {
   default: makeWASocket,
   useMultiFileAuthState,
   DisconnectReason,
 } = require("@whiskeysockets/baileys");
-
 const Pino = require("pino");
 const qrcode = require("qrcode-terminal");
 const axios = require("axios");
 const express = require("express");
-const path = require("path");
 const multer = require("multer");
-const upload = multer({ dest: "uploads/" });
-const filaMensagens = [];
-const BASE_URL = process.env.BASE_URL;
-console.log("🌐 Backend URL:", BASE_URL);
-let enviando = false;
-let iniciando = false;
 
 const app = express();
-app.use(express.json());
-
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+const backend = (process.env.FINBOT_BACKEND_URL || process.env.BASE_URL || "http://127.0.0.1:5000").replace(/\/$/, "");
+const token = process.env.FINBOT_BOT_TOKEN;
+if (process.env.ENV === "production" && !token) {
+  throw new Error("Defina FINBOT_BOT_TOKEN em produção.");
+}
+const headers = token ? { "X-Finbot-Token": token } : {};
+const conversas = new Map();
 let sock;
+let conectado = false;
+let iniciando = false;
+let reconexao;
+let tentativas = 0;
+
+app.use(express.json({ limit: "64kb" }));
+app.use((req, res, next) => {
+  if (!token) return next();
+  const recebido = Buffer.from(req.get("X-Finbot-Token") || "");
+  const esperado = Buffer.from(token);
+  if (recebido.length !== esperado.length || !timingSafeEqual(recebido, esperado)) {
+    return res.status(401).json({ erro: "Não autorizado" });
+  }
+  next();
+});
+
+function jid(numero) {
+  if (typeof numero !== "string" || !numero.trim()) throw new Error("Número inválido");
+  if (numero.includes("@")) return numero;
+  const digitos = numero.replace(/\D/g, "");
+  if (!digitos) throw new Error("Número inválido");
+  return digitos + "@s.whatsapp.net";
+}
+
+function agendarReconexao() {
+  if (reconexao) return;
+  const atraso = Math.min(5000 * ++tentativas, 120000);
+  reconexao = setTimeout(() => {
+    reconexao = undefined;
+    startBot();
+  }, atraso);
+}
+
+async function responder(msg, socket) {
+  const texto = msg.message?.conversation || msg.message?.extendedTextMessage?.text;
+  const chat = msg.key?.remoteJid;
+  if (!texto || !chat || msg.key.fromMe || chat.endsWith("@g.us") || chat === "status@broadcast") return;
+  const telefone = chat.replace(/@s\.whatsapp\.net$/, "");
+  try {
+    const resposta = await axios.post(backend + "/mensagem", { telefone, texto }, { headers, timeout: 30000 });
+    const itens = Array.isArray(resposta.data?.resposta) ? resposta.data.resposta : [resposta.data?.resposta];
+    for (const item of itens) {
+      if (typeof item === "string" && item) await socket.sendMessage(chat, { text: item });
+      else if (item?.imagem_base64) await socket.sendMessage(chat, {
+        image: Buffer.from(item.imagem_base64, "base64"), caption: "Escaneie o QR Code para pagar",
+      });
+    }
+  } catch (err) {
+    console.error("Falha ao processar mensagem:", err.message);
+    try { await socket.sendMessage(chat, { text: "Ocorreu um erro. Tente novamente." }); }
+    catch (erro) { console.error("Falha ao responder:", erro.message); }
+  }
+}
 
 async function startBot() {
   if (iniciando) return;
   iniciando = true;
-
   try {
-    const { state, saveCreds } = await useMultiFileAuthState("auth");
-
-    sock = makeWASocket({
-      logger: Pino({ level: "silent" }),
-      auth: state,
-
+    const { state, saveCreds } = await useMultiFileAuthState(path.join(__dirname, "auth"));
+    const socket = makeWASocket({
+      logger: Pino({ level: "silent" }), auth: state,
       browser: ["Windows", "Chrome", "121.0.0"],
-
-      markOnlineOnConnect: true,
-      syncFullHistory: false,
-      generateHighQualityLinkPreview: false,
-
-      connectTimeoutMs: 60000,
-      defaultQueryTimeoutMs: 60000,
-
-      keepAliveIntervalMs: 10000, // 🔥 mantém conexão viva (ESSENCIAL no GCP)
-
-      retryRequestDelayMs: 250,
+      syncFullHistory: false, connectTimeoutMs: 60000,
+      defaultQueryTimeoutMs: 60000, keepAliveIntervalMs: 10000,
     });
-
-    sock.ev.on("creds.update", saveCreds);
-
-    let reconnectTentativas = 0;
-
-    sock.ev.on("connection.update", (update) => {
-      const { connection, lastDisconnect, qr } = update;
-
-      if (qr) {
-        qrcode.generate(qr, { small: true });
-        console.log("📱 Escaneie o QR Code acima");
-      }
-
+    sock = socket;
+    socket.ev.on("creds.update", saveCreds);
+    socket.ev.on("connection.update", ({ connection, lastDisconnect, qr }) => {
+      if (qr) qrcode.generate(qr, { small: true });
       if (connection === "open") {
-        console.log("🤖 Conectado com sucesso");
-        reconnectTentativas = 0;
+        conectado = true;
+        tentativas = 0;
+        console.log("WhatsApp conectado");
       }
-
       if (connection === "close") {
-        const statusCode = lastDisconnect?.error?.output?.statusCode;
-
-        console.log("⚠️ Conexão fechada:", statusCode);
-
-        // 🔥 TRATAMENTO DO 405
-        if (statusCode === 405) {
-          reconnectTentativas++;
-
-          const delay = Math.min(15000 * reconnectTentativas, 120000);
-
-          console.log(`🚫 405 detectado. Aguardando ${delay / 1000}s...`);
-
-          setTimeout(() => startBot(), delay);
-          return;
-        }
-
-        if (statusCode === DisconnectReason.loggedOut) {
-          console.log("❌ Sessão inválida. Apague a pasta auth.");
-          return;
-        }
-
-        console.log("🔄 Reconectando normal...");
-        setTimeout(() => startBot(), 5000);
+        conectado = false;
+        const codigo = lastDisconnect?.error?.output?.statusCode;
+        console.log("Conexão encerrada:", codigo);
+        if (codigo !== DisconnectReason.loggedOut) agendarReconexao();
+        else console.error("Sessão encerrada. Faça novo login pelo QR Code.");
       }
     });
-    // ─────────────────────────
-    // RECEBER MENSAGENS
-    // ─────────────────────────
-    sock.ev.on("messages.upsert", async ({ messages, type }) => {
+    socket.ev.on("messages.upsert", ({ messages, type }) => {
       if (type !== "notify") return;
-
-      const msg = messages[0];
-      if (!msg.message || msg.key.fromMe) return;
-
-      const texto =
-        msg.message.conversation || msg.message.extendedTextMessage?.text;
-
-      if (!texto) return;
-
-      const chatId = msg.key.remoteJid;
-      const telefone = chatId.replace("@s.whatsapp.net", "");
-
-      console.log("📩 Mensagem recebida:", texto);
-
-      try {
-        const response = await axios.post(`${BASE_URL}/mensagem`, {
-          telefone,
-          texto,
-        });
-
-        const resposta = response.data?.resposta;
-
-        if (Array.isArray(resposta)) {
-          for (const msg of resposta) {
-            if (typeof msg === "string") {
-              await sock.sendMessage(chatId, { text: msg });
-            } else if (msg.imagem_base64) {
-              const buffer = Buffer.from(msg.imagem_base64, "base64");
-
-              await sock.sendMessage(chatId, {
-                image: buffer,
-                caption: "📷 Escaneie o QR Code para pagar",
-              });
-            }
-
-            await new Promise((r) => setTimeout(r, 800));
-          }
-        } else if (resposta) {
-          await sock.sendMessage(chatId, { text: resposta });
-        }
-      } catch (err) {
-        console.error("❌ Erro ao comunicar com Flask:", err.message);
-
-        await sock.sendMessage(chatId, {
-          text: "⚠️ Ocorreu um erro ao processar sua mensagem. Tente novamente.",
-        });
+      for (const msg of messages) {
+        const chat = msg.key?.remoteJid;
+        if (!chat) continue;
+        const anterior = conversas.get(chat) || Promise.resolve();
+        const atual = anterior.catch(() => {}).then(() => responder(msg, socket));
+        conversas.set(chat, atual);
+        atual.finally(() => { if (conversas.get(chat) === atual) conversas.delete(chat); });
       }
     });
   } catch (err) {
-    console.error("Erro ao iniciar:", err);
-  } finally {
-    iniciando = false;
-  }
+    console.error("Falha ao iniciar WhatsApp:", err.message);
+    agendarReconexao();
+  } finally { iniciando = false; }
 }
 
-startBot();
-
-// ─────────────────────────
-// API PARA ENVIAR MENSAGEM
-// ─────────────────────────
-
 app.post("/enviar", async (req, res) => {
-  const { numero, mensagem } = req.body;
-
-  console.log("📨 Mensagem recebida para envio:", numero);
-
-  filaMensagens.push({
-    numero,
-    mensagem,
-  });
-
-  processarFila();
-
-  res.json({ status: "na_fila" });
+  if (!conectado) return res.status(503).json({ erro: "WhatsApp desconectado" });
+  if (typeof req.body?.mensagem !== "string" || !req.body.mensagem.trim())
+    return res.status(400).json({ erro: "Mensagem inválida" });
+  try {
+    await sock.sendMessage(jid(req.body.numero), { text: req.body.mensagem });
+    res.json({ status: "enviado" });
+  } catch (err) {
+    console.error("Falha no envio:", err.message);
+    res.status(500).json({ erro: "Falha no envio" });
+  }
 });
 
 app.post("/enviar-documento", upload.single("arquivo"), async (req, res) => {
-  const numero = req.body.numero;
-  const arquivo = req.file;
-
-  console.log("📄 PDF recebido para envio:", numero);
-
+  if (!conectado) return res.status(503).json({ erro: "WhatsApp desconectado" });
+  if (!req.file) return res.status(400).json({ erro: "Arquivo ausente" });
   try {
-    const fs = require("fs");
-
-    const buffer = fs.readFileSync(arquivo.path);
-
-    await sock.sendMessage(numero, {
-      document: buffer,
-      mimetype: "application/pdf",
-      fileName: "fatura.pdf",
-      caption:
-        "📄 *Fatura do mês disponível!*\n\n💰 Confira todos os seus gastos organizados no PDF.\n\n🤖 FinBot - Borba Tech",
+    await sock.sendMessage(jid(req.body.numero), {
+      document: req.file.buffer, mimetype: "application/pdf", fileName: "fatura.pdf",
+      caption: "Fatura do mês disponível!",
     });
-
-    console.log("✅ PDF enviado:", numero);
-
-    // remove arquivo depois
-    fs.unlinkSync(arquivo.path);
-
     res.json({ status: "enviado" });
   } catch (err) {
-    console.error("❌ Erro ao enviar PDF:", err);
-
-    res.status(500).json({ erro: "erro ao enviar pdf" });
+    console.error("Falha no envio de PDF:", err.message);
+    res.status(500).json({ erro: "Falha no envio" });
   }
 });
 
-app.listen(3000, () => {
-  console.log("🚀 API do bot rodando na porta 3000");
-});
-
-async function processarFila() {
-  if (enviando) return;
-  enviando = true;
-
-  while (filaMensagens.length > 0) {
-    const { numero, mensagem } = filaMensagens.shift();
-
-    try {
-      await sock.sendMessage(numero, { text: mensagem });
-
-      console.log("✅ Mensagem enviada:", numero);
-    } catch (err) {
-      console.error("❌ Erro ao enviar:", numero, err);
-    }
-
-    // espera 2 segundos entre cada envio
-    await new Promise((r) => setTimeout(r, 2000));
-  }
-
-  enviando = false;
-}
+app.listen(3000, process.env.BOT_HOST || "127.0.0.1", () => console.log("API do bot na porta 3000"));
+startBot();

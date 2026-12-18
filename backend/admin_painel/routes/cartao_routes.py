@@ -19,9 +19,21 @@ from services.cartao import atualizar_parcelas
 from services.cartao import total_cartao_fatura_atual
 from utils.fatura import calcular_competencia_fatura, gerar_label_fatura
 from datetime import datetime
+from functools import wraps
+from services.permissoes import pode_usar_cartao
 
 # ========================================================
 cartao_bp = Blueprint("cartao", __name__)
+
+
+def cartao_required(func):
+    @usuario_required
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        if not pode_usar_cartao(session["usuario_uuid"]):
+            return jsonify({"erro": "Seu plano não permite acesso a cartões."}), 403
+        return func(*args, **kwargs)
+    return wrapper
 
 
 # ========================================================
@@ -33,7 +45,7 @@ def get_db():
 
 
 @cartao_bp.route("/cartoes")
-@usuario_required
+@cartao_required
 def cartoes_painel():
     db = get_db()
 
@@ -138,9 +150,11 @@ def cartoes_painel():
         (session["usuario_uuid"],),
     ).fetchone()
 
-    mes, ano = calcular_competencia_fatura(agora, cartao_info["dia_fechamento"])
-
-    fatura_label_topo = gerar_label_fatura(mes, ano)
+    if cartao_info:
+        mes, ano = calcular_competencia_fatura(agora, cartao_info["dia_fechamento"])
+        fatura_label_topo = gerar_label_fatura(mes, ano)
+    else:
+        fatura_label_topo = "Sem cartão cadastrado"
     total_topo = total_cartao_fatura_atual(session["usuario_uuid"])
 
     # ======================================================
@@ -155,7 +169,7 @@ def cartoes_painel():
         total_cartao_atual=total_topo,
         fatura_label_atual=fatura_label_topo,
         total_cartao_proximo=faturas["total_proximo"],
-        fatura_label_proximo=faturas["faturas"][1]["label"],
+        fatura_label_proximo=(faturas["faturas"][1]["label"] if len(faturas["faturas"]) > 1 else "—"),
         dia_vencimento=dia_vencimento,
     )
 
@@ -164,7 +178,7 @@ def cartoes_painel():
 # CARTÕES
 # =====================================================
 @cartao_bp.route("/api/cartoes")
-@usuario_required
+@cartao_required
 def listar_cartoes():
     db = get_db()
     cartoes = db.execute(
@@ -185,7 +199,7 @@ def listar_cartoes():
 # GASTOS-CARTÃO
 # ======================================================
 @cartao_bp.route("/api/gastos-cartao")
-@usuario_required
+@cartao_required
 def listar_gastos_cartao():
     db = get_db()
     gastos = db.execute(
@@ -207,8 +221,7 @@ def listar_gastos_cartao():
 # APAGAR GASTO NO CARTÃO
 # ======================================================
 @cartao_bp.route("/gasto-cartao/apagar/<int:gasto_id>", methods=["POST"])
-@usuario_required
-@csrf.exempt
+@cartao_required
 def apagar_gasto_cartao(gasto_id):
     db = get_db()
 
@@ -225,14 +238,18 @@ def apagar_gasto_cartao(gasto_id):
 
     if compra:
         # 🧹 remove TODAS as parcelas da compra
-        db.execute(
+        if compra["compra_id"] is None:
+            db.execute("DELETE FROM gastos_cartao WHERE id = ? AND usuario_uuid = ?",
+                       (gasto_id, session["usuario_uuid"]))
+        else:
+            db.execute(
             """
             DELETE FROM gastos_cartao
             WHERE compra_id = ?
               AND usuario_uuid = ?
         """,
-            (compra["compra_id"], session["usuario_uuid"]),
-        )
+                (compra["compra_id"], session["usuario_uuid"]),
+            )
 
     db.commit()
     db.close()
@@ -244,25 +261,38 @@ def apagar_gasto_cartao(gasto_id):
 # EDITAR-GASTOS-CARTÃO
 # =====================================================
 @cartao_bp.route("/gasto-cartao/editar/<int:gasto_id>", methods=["POST"])
-@usuario_required
-@csrf.exempt
+@cartao_required
 def editar_gasto_cartao(gasto_id):
 
     db = get_db()
-
+    cartao_id = request.form.get("cartao_id", type=int)
+    usuario_uuid = session["usuario_uuid"]
+    if not db.execute(
+        "SELECT 1 FROM cartoes WHERE id = ? AND usuario_uuid = ?",
+        (cartao_id, usuario_uuid),
+    ).fetchone():
+        db.close()
+        return jsonify({"sucesso": False}), 400
+    compra = db.execute(
+        "SELECT compra_id FROM gastos_cartao WHERE id = ? AND usuario_uuid = ?",
+        (gasto_id, usuario_uuid),
+    ).fetchone()
+    if not compra:
+        db.close()
+        return jsonify({"sucesso": False}), 404
     db.execute(
         """
         UPDATE gastos_cartao
         SET cartao_id = ?,
             descricao = ?
-        WHERE id = ?
-        AND usuario_uuid = ?
+        WHERE usuario_uuid = ? AND (id = ? OR compra_id = ?)
         """,
         (
-            request.form["cartao_id"],
+            cartao_id,
             request.form.get("descricao"),
+            usuario_uuid,
             gasto_id,
-            session["usuario_uuid"],
+            compra["compra_id"],
         ),
     )
 
@@ -276,7 +306,7 @@ def editar_gasto_cartao(gasto_id):
 # +1PARCELA PAGA
 # =======================================================
 @cartao_bp.route("/gasto-cartao/parcela-paga/<int:gasto_id>", methods=["POST"])
-@usuario_required
+@cartao_required
 def parcela_paga_cartao(gasto_id):
     db = get_db()
 
@@ -305,7 +335,7 @@ def parcela_paga_cartao(gasto_id):
 # COMPRA QUITADA
 # =======================================================
 @cartao_bp.route("/gasto-cartao/quitar/<int:gasto_id>", methods=["POST"])
-@usuario_required
+@cartao_required
 def quitar_gasto_cartao(gasto_id):
     db = get_db()
 

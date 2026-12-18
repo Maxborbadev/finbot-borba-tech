@@ -161,6 +161,10 @@ def processar_mensagem(whatsapp_id, mensagem):
 
     usuario_uuid, _ = get_or_create_user(whatsapp_id)
 
+    usuario = buscar_usuario_por_uuid(usuario_uuid)
+    if not usuario or usuario["status"] != "ativo" or not usuario["conta_ativa"]:
+        return "Sua conta está bloqueada. Entre em contato com o suporte."
+
     from services.permissoes import sincronizar_plano
     sincronizar_plano(usuario_uuid)
 

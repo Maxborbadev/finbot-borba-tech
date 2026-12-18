@@ -1,101 +1,81 @@
+from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation
+
 from db.database import get_connection
 from services.mercado_pago import verificar_pagamento
-from utils.whatsapp import enviar_whatsapp
-from datetime import datetime, timedelta
 from services.mensagens import msg_plano_basic_ativado, msg_plano_premium_ativado
+from utils.whatsapp import enviar_whatsapp
+
+
+PLANOS_POR_VALOR = {Decimal("6.99"): "BASIC", Decimal("15.00"): "PREMIUM"}
 
 
 def processar_pagamento(payment_id):
-
     pagamento = verificar_pagamento(payment_id)
-
-    print("Pagamento verificado:", pagamento)
-
-    if pagamento["status"] != "approved":
-        return
-
-    valor = float(pagamento.get("transaction_amount", 0))
-
-    if valor == 6.99:
-        novo_plano = "BASIC"
-    elif valor == 15.00:
-        novo_plano = "PREMIUM"
-    else:
-        print("Valor desconhecido:", valor)
-        return
-    db = get_connection()
-
-    db.execute(
-        """
-        UPDATE pagamentos
-        SET status = 'aprovado',
-            valor = ?
-        WHERE payment_id = ?
-        """,
-        (valor, payment_id),
-    )
-
-    db.commit()
-    db.close()
-
-    usuario_uuid = pagamento.get("external_reference")
-
-    if not usuario_uuid:
-        print("Pagamento sem external_reference")
-        return
+    if not isinstance(pagamento, dict) or pagamento.get("status") != "approved":
+        return False
+    if str(pagamento.get("id")) != str(payment_id):
+        return False
+    if pagamento.get("currency_id", "BRL") != "BRL":
+        return False
+    try:
+        valor = Decimal(str(pagamento.get("transaction_amount")))
+    except InvalidOperation:
+        return False
+    referencia = pagamento.get("external_reference")
+    if not valor.is_finite() or not referencia:
+        return False
 
     db = get_connection()
+    try:
+        # Serializa notificações repetidas para evitar ativação duplicada.
+        db.execute("BEGIN IMMEDIATE")
+        registro = db.execute(
+            "SELECT p.status, p.plano AS plano_pago, p.valor, u.plano, u.plano_expira_em, u.whatsapp_id "
+            "FROM pagamentos p JOIN usuarios u ON u.uuid = p.usuario_uuid "
+            "WHERE p.payment_id = ? AND p.usuario_uuid = ?",
+            (str(payment_id), referencia),
+        ).fetchone()
+        if not registro or registro["status"] == "aprovado":
+            db.rollback()
+            return False
 
-    usuario = db.execute(
-        "SELECT plano, whatsapp_id FROM usuarios WHERE uuid = ?",
-        (usuario_uuid,),
-    ).fetchone()
-
-    if not usuario:
-        print("Usuário não encontrado:", usuario_uuid)
-        db.close()
-        return
-
-    # evitar ativação duplicada
-    if usuario["plano"].upper() == novo_plano:
-        print("Usuário já premium:", usuario_uuid)
-        db.close()
-        return
-
-    expira = datetime.now() + timedelta(days=30)
-
-    db.execute(
-        """
-        UPDATE usuarios
-        SET plano = ?,
-            plano_expira_em = ?,
-            origem_premium = 'pago'
-        WHERE uuid = ?
-        """,
-        (novo_plano, expira, usuario_uuid),
-    )
-
-    db.commit()
-    db.close()
-
-    db = get_connection()
-
-    usuario = db.execute(
-        "SELECT plano, whatsapp_id FROM usuarios WHERE uuid = ?",
-        (usuario_uuid,),
-    ).fetchone()
-
-    db.close()
-
-    if usuario["whatsapp_id"]:
-
-        
-
-        if novo_plano == "BASIC":
-            mensagem = msg_plano_basic_ativado(expira)
+        if registro["plano_pago"]:
+            plano = registro["plano_pago"]
+            if (plano not in ("BASIC", "PREMIUM") or registro["valor"] is None
+                    or Decimal(str(registro["valor"])) != valor):
+                db.rollback()
+                return False
         else:
-            mensagem = msg_plano_premium_ativado(expira)
+            # Pagamentos antigos não armazenavam o plano e o preço.
+            plano = PLANOS_POR_VALOR.get(valor)
+            if not plano:
+                db.rollback()
+                return False
 
-        enviar_whatsapp(usuario["whatsapp_id"], mensagem)
+        agora = datetime.now()
+        inicio = agora
+        if registro["plano"] == plano and registro["plano_expira_em"]:
+            inicio = max(agora, datetime.fromisoformat(registro["plano_expira_em"]))
+        expira = inicio + timedelta(days=30)
+        db.execute(
+            "UPDATE pagamentos SET status = 'aprovado', valor = ? WHERE payment_id = ?",
+            (float(valor), str(payment_id)),
+        )
+        db.execute(
+            "UPDATE usuarios SET plano = ?, plano_expira_em = ?, origem_premium = 'pago' "
+            "WHERE uuid = ?",
+            (plano, expira.isoformat(sep=" "), referencia),
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
 
-        print(f"Plano {novo_plano} ativado para:", usuario_uuid)
+    if registro["whatsapp_id"]:
+        mensagem = (msg_plano_basic_ativado(expira) if plano == "BASIC"
+                    else msg_plano_premium_ativado(expira))
+        enviar_whatsapp(registro["whatsapp_id"], mensagem)
+    return True
